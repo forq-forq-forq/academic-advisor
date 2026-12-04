@@ -3,12 +3,14 @@ package kz.edu.sdu.advisor.service;
 import kz.edu.sdu.advisor.exception.PrerequisiteNotMetException;
 import kz.edu.sdu.advisor.model.CartItem;
 import kz.edu.sdu.advisor.model.Course;
+import kz.edu.sdu.advisor.model.CourseCompletion;
 import kz.edu.sdu.advisor.model.Prerequisite;
 import kz.edu.sdu.advisor.model.Student;
 import kz.edu.sdu.advisor.model.dto.CartDto;
 import kz.edu.sdu.advisor.model.dto.CartItemDto;
 import kz.edu.sdu.advisor.model.dto.EnrolledCourseDto;
 import kz.edu.sdu.advisor.repository.CartItemRepository;
+import kz.edu.sdu.advisor.repository.CourseCompletionRepository;
 import kz.edu.sdu.advisor.repository.CourseRepository;
 import kz.edu.sdu.advisor.repository.PrerequisiteRepository;
 import kz.edu.sdu.advisor.repository.StudentRepository;
@@ -36,6 +38,7 @@ public class CartService {
     private final CartItemRepository cartItemRepository;
     private final StudentRepository studentRepository;
     private final CourseRepository courseRepository;
+    private final CourseCompletionRepository courseCompletionRepository;
     private final PrerequisiteRepository prerequisiteRepository;
 
     @Getter
@@ -95,18 +98,25 @@ public class CartService {
             return;
         }
 
-        Set<Long> satisfiedCourseIds = new HashSet<>();
+        Set<Long> completedCourseIds = new HashSet<>();
         if (student.getCompletedCourses() != null) {
-            satisfiedCourseIds.addAll(student.getCompletedCourses().stream().map(Course::getId).toList());
+            student.getCompletedCourses().stream()
+                    .filter(Objects::nonNull)
+                    .map(Course::getId)
+                    .filter(Objects::nonNull)
+                    .forEach(completedCourseIds::add);
         }
-        List<CartItem> inCartItems = cartItemRepository.findByStudent_StudentIdOrderByCourse_CodeAsc(student.getStudentId());
-        if (inCartItems != null) {
-            satisfiedCourseIds.addAll(inCartItems.stream().map(item -> item.getCourse().getId()).toList());
+        if (student.getId() != null) {
+            for (CourseCompletion completion : courseCompletionRepository.findForStudent(student.getId())) {
+                if (completion.getCourse() != null && completion.getCourse().getId() != null) {
+                    completedCourseIds.add(completion.getCourse().getId());
+                }
+            }
         }
 
         List<Course> missingPrerequisites = prerequisites.stream()
                 .map(Prerequisite::getPrerequisiteCourse)
-                .filter(req -> req != null && !satisfiedCourseIds.contains(req.getId()))
+                .filter(req -> req != null && !completedCourseIds.contains(req.getId()))
                 .toList();
 
         if (!missingPrerequisites.isEmpty()) {
@@ -121,44 +131,13 @@ public class CartService {
     public CartDto removeCourse(String studentId, Long courseId) {
         cartItemRepository.deleteByStudent_StudentIdAndCourse_Id(studentId, courseId);
         log.info("Course ID {} removed from cart for student {}", courseId, studentId);
-
-        // Cascade remove any dependent courses in the cart whose prerequisites are no longer satisfied
-        studentRepository.findByStudentId(studentId).ifPresent(this::pruneUnsatisfiedCartItems);
-
         return getCart(studentId);
-    }
-
-    private void pruneUnsatisfiedCartItems(Student student) {
-        Set<Long> completedIds = student.getCompletedCourses() == null
-                ? Set.of()
-                : new HashSet<>(student.getCompletedCourses().stream().map(Course::getId).toList());
-
-        boolean removedAny;
-        do {
-            removedAny = false;
-            List<CartItem> currentItems = cartItemRepository.findByStudent_StudentIdOrderByCourse_CodeAsc(student.getStudentId());
-            Set<Long> satisfiedIds = new HashSet<>(completedIds);
-            satisfiedIds.addAll(currentItems.stream().map(i -> i.getCourse().getId()).toList());
-
-            for (CartItem item : currentItems) {
-                List<Prerequisite> prereqs = prerequisiteRepository.findByCourse_Id(item.getCourse().getId());
-                boolean missingPrereq = prereqs.stream()
-                        .map(Prerequisite::getPrerequisiteCourse)
-                        .anyMatch(req -> req != null && !satisfiedIds.contains(req.getId()));
-                if (missingPrereq) {
-                    cartItemRepository.delete(item);
-                    log.info("Cascade-removed dependent course {} from cart for student {} due to missing prerequisite",
-                            item.getCourse().getCode(), student.getStudentId());
-                    removedAny = true;
-                }
-            }
-        } while (removedAny);
     }
 
     public String getWorkloadState(int credits) {
         if (credits < LIGHT_THRESHOLD) {
             return "Light";
-        } else if (credits < OVERLOAD_THRESHOLD) {
+        } else if (credits <= OVERLOAD_THRESHOLD) {
             return "Balanced";
         } else {
             return "Overload";
@@ -168,7 +147,7 @@ public class CartService {
     public String getWorkloadColor(int credits) {
         if (credits < LIGHT_THRESHOLD) {
             return "green";
-        } else if (credits < OVERLOAD_THRESHOLD) {
+        } else if (credits <= OVERLOAD_THRESHOLD) {
             return "yellow";
         } else {
             return "red";

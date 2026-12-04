@@ -3,162 +3,345 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title th:text="${pageTitle}">FAQ — Academic Advisor</title>
+    <title th:text="${pageTitle + ' — SDU Academic Advisor'}">FAQ — SDU Academic Advisor</title>
     <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
+    <script th:src="@{/js/theme-init.js}"></script>
     <link rel="stylesheet" th:href="@{/css/common.css}">
     <link rel="stylesheet" th:href="@{/css/tailwind-utilities.css}">
+    <link rel="stylesheet" th:href="@{/css/shell.css}">
     <link rel="stylesheet" th:href="@{/css/faq.css}">
     <link rel="stylesheet" th:href="@{/css/copilot.css}">
     <script th:src="@{/js/tailwind-config.js}" defer></script>
     <script th:src="@{/js/common.js}" defer></script>
+    <script th:src="@{/js/shell.js}" defer></script>
     <script th:src="@{/js/faq.js}" defer></script>
     <script th:src="@{/js/copilot.js}" defer></script>
 </head>
 <body class="font-sans antialiased">
 
-<header>
-    <div class="brand">
-        <h1>🎓 Academic Advisor</h1>
-        <nav class="nav-links">
-            <a th:href="@{/dashboard}">Dashboard</a>
-            <a th:href="@{/planner}">Planner</a>
-            <a th:href="@{/gpa}">GPA Planner</a>
-            <a th:href="@{/profile}">Transcript</a>
-            <a th:href="@{/faq}" class="active">FAQ</a>
-        </nav>
-    </div>
-    <div class="user-actions" th:if="${student != null}">
-        <span class="student-info">
-            <span th:text="${student.name}">Student</span>
-            &nbsp;·&nbsp;
-            <span th:text="${student.studentId}">ID</span>
-        </span>
-        <a class="logout" th:href="@{/logout}">Log out</a>
-    </div>
-</header>
+<div class="app-shell">
+    <div th:replace="~{fragments/shell :: sidebar('faq', ${student})}"></div>
 
-<div class="container faq-container">
-    <div class="faq-header">
-        <h2>Academic FAQ &amp; Regulations</h2>
-    </div>
+    <div class="app-main-wrap">
+        <div th:replace="~{fragments/shell :: topbar('Academic FAQ', 'Official SDU academic regulations, credit limits, and AI guidance')}"></div>
 
-    <!-- US-35: Real-time search bar -->
-    <div class="search-wrapper">
-        <input type="text" id="faqSearchInput" class="form-control form-control-lg"
-               placeholder="Search FAQ articles in real time (e.g. GPA, Retake, Scholarships)..."
-               onkeyup="filterFAQ()" oninput="filterFAQ()">
-    </div>
-
-    <!-- US-34: Accordion Grouped by Categories -->
-    <div id="faqAccordionContainer">
-
-        <!-- Category 1: GPA & Grading -->
-        <h4 class="category-title">GPA &amp; Grading</h4>
-        <div class="accordion" id="accordionGpa">
-            <div class="accordion-item faq-item">
-                <h2 class="accordion-header" id="headingOne">
-                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#collapseOne">
-                        How is cumulative GPA calculated?
-                    </button>
-                </h2>
-                <div id="collapseOne" class="accordion-collapse collapse">
-                    <div class="accordion-body">
-                        <span>Cumulative GPA is calculated by dividing the total quality points earned by the total credit hours attempted across all completed semesters.</span>
-                        <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">🤖 Ask AI about my situation</button>
+        <main class="app-content">
+            <div class="faq-container">
+                <div class="faq-header">
+                    <div>
+                        <h2>Academic FAQ &amp; Regulations</h2>
+                        <p class="faq-subtitle">Search university policies or ask AI Copilot how a specific rule applies to your transcript.</p>
                     </div>
                 </div>
-            </div>
-            <div class="accordion-item faq-item">
-                <h2 class="accordion-header" id="headingTwo">
-                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#collapseTwo">
-                        What is the minimum passing grade?
-                    </button>
-                </h2>
-                <div id="collapseTwo" class="accordion-collapse collapse">
-                    <div class="accordion-body">
-                        <span>The minimum passing grade for core major courses is "C" (2.0), while general requirements require at least a "D" grade (1.0).</span>
-                        <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">🤖 Ask AI about my situation</button>
-                    </div>
+
+                <!-- US-35: Real-time search bar -->
+                <div class="search-wrapper">
+                    <input type="text" id="faqSearchInput" class="form-control"
+                           placeholder="Search FAQ articles in real time (e.g. GPA, Retake, Probation, Scholarships, ECTS)…"
+                           onkeyup="filterFAQ()" oninput="filterFAQ()">
+                </div>
+
+                <div id="faq-empty-state" class="faq-empty-state" style="display: none;">
+                    <p>No FAQ articles match your search query.</p>
+                    <button type="button" id="faq-empty-ai-btn" class="btn btn-ai btn-sm">Ask AI Copilot Directly</button>
+                </div>
+
+                <!-- US-34: Accordion Grouped by 5 Categories (15+ realistic SDU policies) -->
+                <div id="faqAccordionContainer">
+
+                    <!-- Category 1: GPA & Grading -->
+                    <section class="faq-category-group">
+                        <h4 class="category-title">GPA &amp; Grading</h4>
+                        <div class="accordion" id="accordionGpa">
+                            <div class="accordion-item faq-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#faqGpa1">
+                                        <span>How is cumulative GPA calculated?</span>
+                                        <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                                    </button>
+                                </h2>
+                                <div id="faqGpa1" class="accordion-collapse collapse">
+                                    <div class="accordion-inner">
+                                        <div class="accordion-body">
+                                            <span>Cumulative GPA is weighted by ECTS credits using the SDU Handbook 4.00 scale (A=4.00, A-=3.67, B+=3.33, B=3.00, B-=2.67, C+=2.33, C=2.00, C-=1.67, D+=1.33, D=1.00, F/FX/AW=0.00). Pass/Fail grades (P, NP, W, I, IP) do not affect GPA.</span>
+                                            <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">Ask AI about my situation</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="accordion-item faq-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#faqGpa2">
+                                        <span>What is the minimum passing grade?</span>
+                                        <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                                    </button>
+                                </h2>
+                                <div id="faqGpa2" class="accordion-collapse collapse">
+                                    <div class="accordion-inner">
+                                        <div class="accordion-body">
+                                            <span>Core major courses require at least a "C" (2.00) to satisfy degree &amp; prerequisite requirements, while general education (MDE) courses require at least a "D" (1.00).</span>
+                                            <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">Ask AI about my situation</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="accordion-item faq-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#faqGpa3">
+                                        <span>What triggers academic probation?</span>
+                                        <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                                    </button>
+                                </h2>
+                                <div id="faqGpa3" class="accordion-collapse collapse">
+                                    <div class="accordion-inner">
+                                        <div class="accordion-body">
+                                            <span>A cumulative GPA below 2.00 places a student in Academic Warning / Probation standing. Students on probation must meet with their faculty advisor and limit semester load to improve standing above 2.00.</span>
+                                            <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">Ask AI about my situation</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="accordion-item faq-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#faqGpa4">
+                                        <span>What is the difference between F, FX, and AW grades?</span>
+                                        <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                                    </button>
+                                </h2>
+                                <div id="faqGpa4" class="accordion-collapse collapse">
+                                    <div class="accordion-inner">
+                                        <div class="accordion-body">
+                                            <span>F (0–24%) requires retaking the full course. FX (25–49%) allows one retake of the final exam during the next add/drop period if eligible. AW (Academic Withdrawal) is assigned for excessive absences (&gt;30%) and counts as 0.00 in GPA.</span>
+                                            <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">Ask AI about my situation</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Category 2: Registration -->
+                    <section class="faq-category-group">
+                        <h4 class="category-title">Registration</h4>
+                        <div class="accordion" id="accordionRegistration">
+                            <div class="accordion-item faq-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#faqReg1">
+                                        <span>When does course registration open?</span>
+                                        <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                                    </button>
+                                </h2>
+                                <div id="faqReg1" class="accordion-collapse collapse">
+                                    <div class="accordion-inner">
+                                        <div class="accordion-body">
+                                            <span>Registration dates depend on your academic year and credit count. Senior students open registration first, followed by juniors, sophomores, and freshmen. Check your Dashboard alert banner for active windows.</span>
+                                            <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">Ask AI about my situation</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="accordion-item faq-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#faqReg2">
+                                        <span>What is the standard and maximum ECTS credit limit per semester?</span>
+                                        <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                                    </button>
+                                </h2>
+                                <div id="faqReg2" class="accordion-collapse collapse">
+                                    <div class="accordion-inner">
+                                        <div class="accordion-body">
+                                            <span>A balanced semester load is 15–30 ECTS. Loads above 30 ECTS (up to 40 ECTS maximum) are classified as Overload and typically require GPA &ge; 3.00 and faculty advisor approval.</span>
+                                            <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">Ask AI about my situation</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="accordion-item faq-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#faqReg3">
+                                        <span>Can I take a course and its prerequisite in the same semester?</span>
+                                        <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                                    </button>
+                                </h2>
+                                <div id="faqReg3" class="accordion-collapse collapse">
+                                    <div class="accordion-inner">
+                                        <div class="accordion-body">
+                                            <span>No. All required prerequisites must be completed in a prior semester before registering for a dependent course. The Course Planner enforces this rule automatically when building your semester cart.</span>
+                                            <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">Ask AI about my situation</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="accordion-item faq-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#faqReg4">
+                                        <span>Why are some courses labeled Fall Only or Spring Only?</span>
+                                        <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                                    </button>
+                                </h2>
+                                <div id="faqReg4" class="accordion-collapse collapse">
+                                    <div class="accordion-inner">
+                                        <div class="accordion-body">
+                                            <span>Many major courses and specialized electives are offered once per academic year (either Fall or Spring). Missing a Fall-only prerequisite can delay downstream courses by a full year, so verify season tags in the 8-Semester Roadmap.</span>
+                                            <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">Ask AI about my situation</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Category 3: Retakes -->
+                    <section class="faq-category-group">
+                        <h4 class="category-title">Retakes</h4>
+                        <div class="accordion" id="accordionRetakes">
+                            <div class="accordion-item faq-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#faqRetake1">
+                                        <span>How many times can I retake a course?</span>
+                                        <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                                    </button>
+                                </h2>
+                                <div id="faqRetake1" class="accordion-collapse collapse">
+                                    <div class="accordion-inner">
+                                        <div class="accordion-body">
+                                            <span>You can retake a course up to 2 times. The highest grade achieved replaces the previous grade in your cumulative GPA calculation.</span>
+                                            <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">Ask AI about my situation</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="accordion-item faq-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#faqRetake2">
+                                        <span>Can I retake a passed course (C or B) just to boost my GPA?</span>
+                                        <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                                    </button>
+                                </h2>
+                                <div id="faqRetake2" class="accordion-collapse collapse">
+                                    <div class="accordion-inner">
+                                        <div class="accordion-body">
+                                            <span>Yes, students may retake a passed course on a paid basis to improve their GPA, subject to seat availability and semester credit caps.</span>
+                                            <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">Ask AI about my situation</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Category 4: Summer School -->
+                    <section class="faq-category-group">
+                        <h4 class="category-title">Summer School</h4>
+                        <div class="accordion" id="accordionSummer">
+                            <div class="accordion-item faq-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#faqSummer1">
+                                        <span>How many credits can I take in Summer School?</span>
+                                        <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                                    </button>
+                                </h2>
+                                <div id="faqSummer1" class="accordion-collapse collapse">
+                                    <div class="accordion-inner">
+                                        <div class="accordion-body">
+                                            <span>Students can enroll in a maximum of 12 ECTS credits during the summer term to clear retakes, catch up on prerequisites, or lighten their 4th-year workload.</span>
+                                            <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">Ask AI about my situation</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="accordion-item faq-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#faqSummer2">
+                                        <span>Do Summer School grades count toward my cumulative GPA?</span>
+                                        <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                                    </button>
+                                </h2>
+                                <div id="faqSummer2" class="accordion-collapse collapse">
+                                    <div class="accordion-inner">
+                                        <div class="accordion-body">
+                                            <span>Yes. Summer term courses carry full ECTS weight and update your cumulative GPA immediately after final grades are posted.</span>
+                                            <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">Ask AI about my situation</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Category 5: Scholarships -->
+                    <section class="faq-category-group">
+                        <h4 class="category-title">Scholarships</h4>
+                        <div class="accordion" id="accordionScholarships">
+                            <div class="accordion-item faq-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#faqSchol1">
+                                        <span>What GPA requirement is needed to keep a scholarship?</span>
+                                        <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                                    </button>
+                                </h2>
+                                <div id="faqSchol1" class="accordion-collapse collapse">
+                                    <div class="accordion-inner">
+                                        <div class="accordion-body">
+                                            <span>State scholarship holders must maintain a GPA of at least 3.00 without any failing grades (F, FX, AW) during the examination period.</span>
+                                            <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">Ask AI about my situation</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="accordion-item faq-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#faqSchol2">
+                                        <span>Does a single F or FX cancel my scholarship even if my GPA stays above 3.00?</span>
+                                        <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                                    </button>
+                                </h2>
+                                <div id="faqSchol2" class="accordion-collapse collapse">
+                                    <div class="accordion-inner">
+                                        <div class="accordion-body">
+                                            <span>Yes. Any failing grade (F, FX, or AW) disqualifies state scholarship retention for the following semester regardless of cumulative GPA. Use the GPA Planner to test worst-case scenarios before registration.</span>
+                                            <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">Ask AI about my situation</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="accordion-item faq-item">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#faqSchol3">
+                                        <span>Can I regain a lost state scholarship in a later semester?</span>
+                                        <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                                    </button>
+                                </h2>
+                                <div id="faqSchol3" class="accordion-collapse collapse">
+                                    <div class="accordion-inner">
+                                        <div class="accordion-body">
+                                            <span>If you clear any outstanding retakes and raise your GPA back to &ge; 3.00 (or meet the internal university grant criteria), you can apply for scholarship restoration through the Registrar's Office.</span>
+                                            <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">Ask AI about my situation</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
                 </div>
             </div>
-        </div>
-
-        <!-- Category 2: Registration -->
-        <h4 class="category-title">Registration</h4>
-        <div class="accordion" id="accordionRegistration">
-            <div class="accordion-item faq-item">
-                <h2 class="accordion-header" id="headingThree">
-                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#collapseThree">
-                        When does course registration open?
-                    </button>
-                </h2>
-                <div id="collapseThree" class="accordion-collapse collapse">
-                    <div class="accordion-body">
-                        <span>Registration dates depend on your current academic year and credit count. Check the official academic calendar for exact priority registration windows.</span>
-                        <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">🤖 Ask AI about my situation</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Category 3: Retakes -->
-        <h4 class="category-title">Retakes</h4>
-        <div class="accordion" id="accordionRetakes">
-            <div class="accordion-item faq-item">
-                <h2 class="accordion-header" id="headingFour">
-                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#collapseFour">
-                        How many times can I retake a course?
-                    </button>
-                </h2>
-                <div id="collapseFour" class="accordion-collapse collapse">
-                    <div class="accordion-body">
-                        <span>You can retake a course up to 2 times. The highest grade achieved will replace the previous grade in your cumulative GPA calculation.</span>
-                        <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">🤖 Ask AI about my situation</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Category 4: Summer School -->
-        <h4 class="category-title">Summer School</h4>
-        <div class="accordion" id="accordionSummer">
-            <div class="accordion-item faq-item">
-                <h2 class="accordion-header" id="headingFive">
-                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#collapseFive">
-                        How many credits can I take in Summer School?
-                    </button>
-                </h2>
-                <div id="collapseFive" class="accordion-collapse collapse">
-                    <div class="accordion-body">
-                        <span>Students can enroll in a maximum of 12 credit hours during the summer term.</span>
-                        <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">🤖 Ask AI about my situation</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Category 5: Scholarships -->
-        <h4 class="category-title">Scholarships</h4>
-        <div class="accordion" id="accordionScholarships">
-            <div class="accordion-item faq-item">
-                <h2 class="accordion-header" id="headingSix">
-                    <button class="accordion-button collapsed" type="button" onclick="toggleFaqItem(this)" data-bs-target="#collapseSix">
-                        What GPA requirement is needed to keep a scholarship?
-                    </button>
-                </h2>
-                <div id="collapseSix" class="accordion-collapse collapse">
-                    <div class="accordion-body">
-                        <span>State scholarship holders must maintain a GPA of at least 3.0 without any failing grades during the examination period.</span>
-                        <button type="button" class="btn-ask-ai-faq" onclick="askAiFromFaq(this)">🤖 Ask AI about my situation</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
+        </main>
     </div>
 </div>
 
+<div th:replace="~{fragments/shell :: overlays}"></div>
 <div th:replace="~{fragments/copilot :: copilotWidget}"></div>
 
 </body>

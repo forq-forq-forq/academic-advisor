@@ -7,6 +7,7 @@ import kz.edu.sdu.advisor.model.dto.CartItemDto;
 import kz.edu.sdu.advisor.model.dto.CompletedCourseDto;
 import kz.edu.sdu.advisor.model.dto.GpaSimulationItemDto;
 import kz.edu.sdu.advisor.model.dto.GpaSimulationResultDto;
+import kz.edu.sdu.advisor.model.dto.SemesterGpaPointDto;
 import kz.edu.sdu.advisor.repository.CourseCompletionRepository;
 import kz.edu.sdu.advisor.repository.StudentRepository;
 import lombok.RequiredArgsConstructor;
@@ -52,6 +53,7 @@ public class GpaSimulationService {
     private final StudentRepository studentRepository;
     private final CourseCompletionRepository courseCompletionRepository;
     private final CartService cartService;
+    private final CumulativeGpaService cumulativeGpaService;
 
     @Transactional(readOnly = true)
     public GpaSimulationResultDto simulate(String studentId, Map<String, String> gradesByCourseKey) {
@@ -151,6 +153,11 @@ public class GpaSimulationService {
                         + ") falls below 2.00, which triggers academic probation standing."
                 : null;
 
+        List<SemesterGpaPointDto> trend = new ArrayList<>(cumulativeGpaService.calculateSemesterTrend(completedCourses));
+        if (simulatedCredits > 0 && semesterGpa != null && projectedCumulativeGpa != null) {
+            trend.add(new SemesterGpaPointDto("Simulated", semesterGpa, projectedCumulativeGpa, simulatedCredits, true));
+        }
+
         return new GpaSimulationResultDto(
                 baseline.currentGpa(),
                 formattedCurrent,
@@ -169,7 +176,8 @@ public class GpaSimulationService {
                 riskLevel,
                 scholarshipWarningMessage,
                 probationWarningMessage,
-                items
+                items,
+                trend
         );
     }
 

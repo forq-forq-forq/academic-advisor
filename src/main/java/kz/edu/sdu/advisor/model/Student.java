@@ -46,6 +46,9 @@ public class Student {
     @Column(name = "career_goal", length = 255)
     private String careerGoal;
 
+    @Column(name = "pacing_strategy", length = 32)
+    private String pacingStrategy = "BALANCED";
+
     @Enumerated(EnumType.STRING)
     @Column(name = "role", length = 30)
     private Role role = Role.STUDENT;

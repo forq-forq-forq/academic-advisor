@@ -168,6 +168,6 @@ class PasswordResetControllerTest {
                         .param("studentId", "240103000")
                         .param("password", "NewStrongPass99!@"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/planner"));
+                .andExpect(redirectedUrl("/dashboard"));
     }
 }

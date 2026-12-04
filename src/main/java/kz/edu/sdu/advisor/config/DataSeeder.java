@@ -35,6 +35,7 @@ public class DataSeeder implements CommandLineRunner {
     private final CurriculumCourseRepository curriculumCourseRepository;
     private final StudentAccountRepository studentAccountRepository;
     private final StudentRepository studentRepository;
+    private final CourseCompletionRepository courseCompletionRepository;
     private final RegistrationPeriodRepository registrationPeriodRepository;
     private final PasswordEncoder passwordEncoder;
 
@@ -52,6 +53,7 @@ public class DataSeeder implements CommandLineRunner {
             seedCurriculum(isMajor, year, courses);
         }
         seedDemoStudent(isMajor, courses);
+        seedDemoAdvisor(isMajor);
         seedRegistrationPeriods();
     }
 
@@ -509,7 +511,8 @@ public class DataSeeder implements CommandLineRunner {
             if (student.getCompletedCourses() == null || student.getCompletedCourses().isEmpty()) {
                 student.setCompletedCourses(new java.util.HashSet<>(buildDemoCompletedCourses(courses)));
             }
-            studentRepository.save(student);
+            student = studentRepository.saveAndFlush(student);
+            seedDemoCompletedCourseGrades(student);
         } else {
             log.info("Seeding demo student: {}", studentId);
             Student student = new Student();
@@ -522,6 +525,7 @@ public class DataSeeder implements CommandLineRunner {
             student.setCatalogYear(2024);
             student.setCurrentSemester(3);
             student.setCareerGoal("Backend & Cloud Engineering");
+            student.setPacingStrategy("BALANCED");
             student.setAccount(account);
 
             // Completed courses: Semesters 1 and 2 (8 courses = 41 ECTS)
@@ -535,9 +539,82 @@ public class DataSeeder implements CommandLineRunner {
                     courses.get("INF313")
             ));
 
-            studentRepository.save(student);
+            student = studentRepository.saveAndFlush(student);
             account.setStudent(student);
+            seedDemoCompletedCourseGrades(student);
             log.info("Demo student seeded with major IS (SITAM), 41 completed ECTS, 20 enrolled ECTS");
+        }
+    }
+
+    private void seedDemoCompletedCourseGrades(Student student) {
+        if (student == null || student.getId() == null) {
+            return;
+        }
+        Map<String, String[]> demoGrades = Map.of(
+                "INF106", new String[]{"A", "Fall 2024"},
+                "CSS105", new String[]{"A", "Fall 2024"},
+                "MAT137", new String[]{"A-", "Fall 2024"},
+                "MAT156", new String[]{"B+", "Fall 2024"},
+                "MDE171", new String[]{"A", "Spring 2025"},
+                "INF114", new String[]{"A", "Spring 2025"},
+                "INF108", new String[]{"A", "Spring 2025"},
+                "MAT138", new String[]{"B+", "Spring 2025"}
+        );
+
+        List<CourseCompletion> completions = courseCompletionRepository.findForStudent(student.getId());
+        boolean changed = false;
+        for (CourseCompletion cc : completions) {
+            if (cc.getCourse() == null || cc.getCourse().getCode() == null) {
+                continue;
+            }
+            String[] meta = demoGrades.get(cc.getCourse().getCode());
+            if (meta != null && (cc.getLetterGrade() == null || cc.getLetterGrade().isBlank())) {
+                cc.setLetterGrade(meta[0]);
+                if (cc.getSemesterTaken() == null || cc.getSemesterTaken().isBlank()) {
+                    cc.setSemesterTaken(meta[1]);
+                }
+                changed = true;
+            }
+        }
+        if (changed) {
+            courseCompletionRepository.saveAllAndFlush(completions);
+        }
+    }
+
+    private void seedDemoAdvisor(Major major) {
+        String advisorId = "advisor01";
+        String advisorEmail = "advisor@sdu.edu.kz";
+
+        StudentAccount account = studentAccountRepository.findByEmailIgnoreCase(advisorEmail).orElseGet(() -> {
+            StudentAccount acc = new StudentAccount();
+            acc.setEmail(advisorEmail);
+            acc.setStudentId(advisorId);
+            acc.setPasswordHash(passwordEncoder.encode("Advisor123!@#"));
+            acc.setMajor(major);
+            acc.setCatalogYear(2024);
+            acc.setRole(Role.ADVISOR);
+            return studentAccountRepository.save(acc);
+        });
+        if (account.getRole() != Role.ADVISOR) {
+            account.setRole(Role.ADVISOR);
+            studentAccountRepository.save(account);
+        }
+
+        if (studentRepository.findByStudentId(advisorId).isEmpty()) {
+            Student advisor = new Student();
+            advisor.setStudentId(advisorId);
+            advisor.setName("Dr. Aibek Nurlan");
+            advisor.setEmail(advisorEmail);
+            advisor.setPasswordHash(account.getPasswordHash());
+            advisor.setMajor(major);
+            advisor.setCatalogYear(2024);
+            advisor.setCurrentSemester(1);
+            advisor.setRole(Role.ADVISOR);
+            advisor.setPacingStrategy("BALANCED");
+            advisor.setAccount(account);
+            studentRepository.save(advisor);
+            account.setStudent(advisor);
+            log.info("Demo faculty advisor seeded: {}", advisorId);
         }
     }
 

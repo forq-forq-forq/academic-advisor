@@ -1,6 +1,7 @@
 package kz.edu.sdu.advisor.service;
 
 import kz.edu.sdu.advisor.model.dto.CompletedCourseDto;
+import kz.edu.sdu.advisor.model.dto.SemesterGpaPointDto;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -63,6 +64,30 @@ class CumulativeGpaServiceTest {
     @Test
     void largeCreditValuesDoNotOverflowIntegerArithmetic() {
         assertEquals(3.5, service.calculate(List.of(course("A", Integer.MAX_VALUE), course("B", Integer.MAX_VALUE))));
+    }
+
+    @Test
+    void calculateSemesterTrend_ordersChronologicallyAndComputesRunningCumulativeGpa() {
+        List<CompletedCourseDto> courses = List.of(
+                new CompletedCourseDto("MAT102", "Calculus 2", 6, "B", "Spring 2025"),
+                new CompletedCourseDto("CSS105", "Programming", 4, "A", "Fall 2024"),
+                new CompletedCourseDto("UNGRADED", "Pending Course", 5, null, "Spring 2025"),
+                new CompletedCourseDto("NOSEM", "Legacy Course", 3, "A", "Not recorded")
+        );
+
+        List<SemesterGpaPointDto> trend = service.calculateSemesterTrend(courses);
+        assertEquals(2, trend.size());
+
+        assertEquals("Fall 2024", trend.get(0).semester());
+        assertEquals(4.0, trend.get(0).semesterGpa());
+        assertEquals(4.0, trend.get(0).cumulativeGpa());
+        assertEquals(4, trend.get(0).credits());
+        assertFalse(trend.get(0).projected());
+
+        assertEquals("Spring 2025", trend.get(1).semester());
+        assertEquals(3.0, trend.get(1).semesterGpa());
+        assertEquals(3.40, trend.get(1).cumulativeGpa());
+        assertEquals(6, trend.get(1).credits());
     }
 
     private CompletedCourseDto course(String grade, Integer credits) {

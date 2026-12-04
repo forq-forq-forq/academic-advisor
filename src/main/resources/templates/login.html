@@ -1,47 +1,97 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login — Academic Advisor</title>
-    <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
-    <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
-    <link rel="stylesheet" th:href="@{/css/common.css}">
+    <title>Sign In — SDU Academic Advisor</title>
+    <script th:src="@{/js/theme-init.js}"></script>
     <link rel="stylesheet" th:href="@{/css/tailwind-utilities.css}">
+    <script th:src="@{/js/tailwind-config.js}"></script>
+    <link rel="stylesheet" th:href="@{/css/common.css}">
     <link rel="stylesheet" th:href="@{/css/auth.css}">
-    <script th:src="@{/js/tailwind-config.js}" defer></script>
-    <script th:src="@{/js/common.js}" defer></script>
-    <script th:src="@{/js/login.js}" defer></script>
 </head>
-<body class="font-sans antialiased">
-<div class="login-card rounded-xl shadow-md">
-    <h1>Academic Advisor</h1>
-    <p class="subtitle">Enter your Student ID and password to continue</p>
-    <p class="success-msg" th:if="${param.registered}">Your account has been created successfully.</p>
-    <p class="success-msg" th:if="${param.resetSuccess != null or resetSuccessMessage != null}"
-       th:text="${resetSuccessMessage != null ? resetSuccessMessage : 'Your password has been reset successfully. You can now log in.'}">
-        Your password has been reset successfully.
-    </p>
-    <form th:action="@{/login}" method="post" id="loginForm" novalidate>
-        <div class="form-group">
-            <label for="studentId">Student ID</label>
-            <input type="text" id="studentId" name="studentId"
-                   th:value="${studentId}"
-                   placeholder="e.g. 240103000" required autocomplete="username">
-            <span class="field-hint" id="studentIdHint">Student ID is required</span>
+<body class="auth-page antialiased font-sans">
+
+<aside class="auth-brand-pane" aria-label="SDU Academic Advisor Overview">
+    <div class="auth-brand-top">
+        <a th:href="@{/login}" class="auth-logo-mark">
+            <span class="auth-logo-badge">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+            </span>
+            <span class="auth-logo-text">SDU Academic Advisor</span>
+        </a>
+    </div>
+
+    <div class="auth-brand-hero">
+        <span class="auth-pill">Curriculum Intelligence · Fall / Spring</span>
+        <h2>Plan every credit with deterministic accuracy and AI clarity.</h2>
+        <p>Track prerequisites, simulate semester GPA, balance ECTS course load, and consult an academic copilot grounded directly in your SDU curriculum.</p>
+    </div>
+
+    <div class="auth-brand-metrics">
+        <div class="auth-metric-box">
+            <span class="auth-metric-val">240</span>
+            <span class="auth-metric-label">ECTS Degree Track</span>
         </div>
-        <div class="form-group">
-            <label for="password">Password</label>
-            <input type="password" id="password" name="password"
-                   placeholder="Enter your password" required autocomplete="current-password">
-            <span class="field-hint" id="passwordHint">Password is required</span>
+        <div class="auth-metric-box">
+            <span class="auth-metric-val">4.00</span>
+            <span class="auth-metric-label">Precision GPA Sim</span>
         </div>
-        <button type="submit">Log In</button>
-    </form>
-    <div class="error-msg" th:if="${error}" th:text="${error}"></div>
-    <a class="forgot-link" th:href="@{/forgot-password}">Forgot your password?</a>
-    <a class="register-link" th:href="@{/register}">Create an account</a>
-</div>
+        <div class="auth-metric-box">
+            <span class="auth-metric-val">100%</span>
+            <span class="auth-metric-label">Prereq Graph Verified</span>
+        </div>
+    </div>
+</aside>
+
+<main class="auth-form-pane">
+    <div class="auth-top-controls">
+        <button type="button" class="auth-theme-btn" id="theme-toggle-btn" title="Toggle Light / Dark Mode" aria-label="Toggle theme">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+    </div>
+
+    <div class="login-card">
+        <h1>Welcome back</h1>
+        <p class="subtitle">Sign in with your SDU Student ID or email to open your academic workspace.</p>
+
+        <div class="success-msg" th:if="${param.registered}">
+            Account created successfully. Sign in to view your personalized curriculum roadmap.
+        </div>
+
+        <div class="success-msg" th:if="${param.resetSuccess != null or resetSuccessMessage != null}">
+            <span th:text="${resetSuccessMessage != null ? resetSuccessMessage : 'Password updated. Sign in with your new password.'}"></span>
+        </div>
+
+        <form th:action="@{/login}" method="post" id="loginForm" novalidate>
+            <div class="form-group">
+                <label for="studentId">Student ID or Email</label>
+                <input type="text" id="studentId" name="studentId" placeholder="240103000 or name@sdu.edu.kz" autocomplete="username" autofocus required>
+                <span class="field-hint" id="studentIdHint">Please enter your Student ID or SDU email.</span>
+            </div>
+
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" placeholder="Enter your password" autocomplete="current-password" required>
+                <span class="field-hint" id="passwordHint">Please enter your password.</span>
+            </div>
+
+            <button type="submit" class="auth-submit-btn">
+                Sign In
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </button>
+
+            <div class="error-msg" th:if="${error}" th:text="${error}"></div>
+        </form>
+
+        <div class="auth-footer-links">
+            <a th:href="@{/forgot-password}">Forgot your password?</a>
+            <span>New student? <a th:href="@{/register}">Create an account</a></span>
+        </div>
+    </div>
+</main>
+
+<script th:src="@{/js/common.js}"></script>
+<script th:src="@{/js/login.js}"></script>
 </body>
 </html>
-

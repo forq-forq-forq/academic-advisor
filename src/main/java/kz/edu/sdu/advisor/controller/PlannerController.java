@@ -13,6 +13,8 @@ import kz.edu.sdu.advisor.model.dto.CourseDetailDto;
 import kz.edu.sdu.advisor.model.dto.EnrolledCourseDto;
 import kz.edu.sdu.advisor.model.dto.LoadedPlanDraftDto;
 import kz.edu.sdu.advisor.model.dto.PlanDraftDto;
+import kz.edu.sdu.advisor.model.dto.PrerequisiteGraphEdgeDto;
+import kz.edu.sdu.advisor.model.dto.PrerequisiteGraphNodeDto;
 import kz.edu.sdu.advisor.model.dto.RoadmapBoardDto;
 import kz.edu.sdu.advisor.repository.CourseCompletionRepository;
 import kz.edu.sdu.advisor.repository.CourseRepository;
@@ -91,6 +93,7 @@ public class PlannerController {
         model.addAttribute("completedCourseCodes", completedCodes);
         model.addAttribute("roadmap", roadmap);
         model.addAttribute("planDrafts", planDrafts);
+        model.addAttribute("activePage", "planner");
 
         return "planner";
     }
@@ -324,7 +327,8 @@ public class PlannerController {
         }
 
         CartDto cart = cartService.getCart(student.getStudentId());
-        AvailableCourseDto course = buildAvailableCourses(student, cart).stream()
+        List<AvailableCourseDto> allAvailable = buildAvailableCourses(student, cart);
+        AvailableCourseDto course = allAvailable.stream()
                 .filter(c -> c.id().equals(courseId))
                 .findFirst()
                 .orElse(null);
@@ -354,6 +358,13 @@ public class PlannerController {
                 .sorted()
                 .toList();
 
+        Map<String, AvailableCourseDto> availableByCode = allAvailable.stream()
+                .collect(Collectors.toMap(AvailableCourseDto::code, c -> c, (a, b) -> a));
+
+        List<PrerequisiteGraphNodeDto> graphNodes = new ArrayList<>();
+        List<PrerequisiteGraphEdgeDto> graphEdges = new ArrayList<>();
+        buildCourseDag(course, prereqMap, allPrerequisites, availableByCode, graphNodes, graphEdges);
+
         int diff = course.difficulty() != null ? course.difficulty() : 3;
         String difficultyLabel = formatDifficultyLabel(diff);
         String seasonLabel = formatSeasonLabel(course.season());
@@ -380,9 +391,99 @@ public class PlannerController {
                 course.enrolled(),
                 course.inCart(),
                 course.prerequisitesMet(),
-                course.missingSummary()
+                course.missingSummary(),
+                graphNodes,
+                graphEdges
         );
         return ResponseEntity.ok(detail);
+    }
+
+    private void buildCourseDag(
+            AvailableCourseDto target,
+            Map<Long, List<Course>> prereqMap,
+            List<Prerequisite> allPrerequisites,
+            Map<String, AvailableCourseDto> availableByCode,
+            List<PrerequisiteGraphNodeDto> graphNodes,
+            List<PrerequisiteGraphEdgeDto> graphEdges) {
+
+        Map<String, Integer> depthMap = new LinkedHashMap<>();
+        computeUpstreamLayers(target.id(), target.code(), 0, prereqMap, new HashSet<>(), depthMap, graphEdges);
+
+        Map<String, PrerequisiteGraphNodeDto> nodeByCode = new LinkedHashMap<>();
+        for (Map.Entry<String, Integer> entry : depthMap.entrySet()) {
+            String code = entry.getKey();
+            int layer = Math.max(-3, entry.getValue());
+            AvailableCourseDto dto = availableByCode.get(code);
+            if (dto != null) {
+                nodeByCode.put(code, toGraphNode(dto, layer));
+            }
+        }
+
+        // Direct downstream courses unlocked by target (layer +1)
+        allPrerequisites.stream()
+                .filter(p -> p.getPrerequisiteCourse() != null
+                        && target.id().equals(p.getPrerequisiteCourse().getId())
+                        && p.getCourse() != null)
+                .map(p -> p.getCourse().getCode())
+                .distinct()
+                .sorted()
+                .forEach(depCode -> {
+                    AvailableCourseDto dto = availableByCode.get(depCode);
+                    if (dto != null) {
+                        nodeByCode.putIfAbsent(depCode, toGraphNode(dto, 1));
+                        graphEdges.add(new PrerequisiteGraphEdgeDto(target.code(), depCode));
+                    }
+                });
+
+        graphNodes.addAll(nodeByCode.values());
+    }
+
+    private void computeUpstreamLayers(
+            Long courseId,
+            String courseCode,
+            int currentLayer,
+            Map<Long, List<Course>> prereqMap,
+            Set<Long> visiting,
+            Map<String, Integer> depthMap,
+            List<PrerequisiteGraphEdgeDto> graphEdges) {
+        depthMap.merge(courseCode, currentLayer, Math::min);
+        if (!visiting.add(courseId)) {
+            return;
+        }
+        for (Course req : prereqMap.getOrDefault(courseId, List.of())) {
+            if (req.getId() != null && req.getCode() != null) {
+                PrerequisiteGraphEdgeDto edge = new PrerequisiteGraphEdgeDto(req.getCode(), courseCode);
+                if (!graphEdges.contains(edge)) {
+                    graphEdges.add(edge);
+                }
+                computeUpstreamLayers(req.getId(), req.getCode(), currentLayer - 1, prereqMap, visiting, depthMap, graphEdges);
+            }
+        }
+        visiting.remove(courseId);
+    }
+
+    private PrerequisiteGraphNodeDto toGraphNode(AvailableCourseDto dto, int layer) {
+        String status;
+        if (dto.completed()) {
+            status = "COMPLETED";
+        } else if (dto.enrolled()) {
+            status = "ENROLLED";
+        } else if (dto.inCart()) {
+            status = "IN_CART";
+        } else if (dto.prerequisitesMet()) {
+            status = "ELIGIBLE";
+        } else {
+            status = "LOCKED";
+        }
+        return new PrerequisiteGraphNodeDto(
+                dto.id(),
+                dto.code(),
+                dto.name(),
+                dto.credits() != null ? dto.credits() : 0,
+                dto.difficulty() != null ? dto.difficulty() : 3,
+                status,
+                layer
+        );
     }
 
     private void collectPrerequisiteChain(
@@ -462,7 +563,6 @@ public class PlannerController {
                         .collect(Collectors.toSet());
 
         Set<Long> satisfiedIds = new HashSet<>(completedIds);
-        satisfiedIds.addAll(inCartCourseIds);
 
         return allCourses.stream()
                 .map(c -> {

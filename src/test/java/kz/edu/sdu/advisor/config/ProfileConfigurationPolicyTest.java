@@ -19,20 +19,24 @@ class ProfileConfigurationPolicyTest {
     }
 
     @Test
-    void dockerProfile_shouldUsePostgres() throws Exception {
+    void dockerProfile_shouldUsePostgresWithFlywayValidate() throws Exception {
         Properties properties = load("application-docker.properties");
 
         assertThat(properties.getProperty("spring.datasource.url")).contains("jdbc:postgresql://");
         assertThat(properties.getProperty("spring.datasource.driver-class-name")).isEqualTo("org.postgresql.Driver");
         assertThat(properties.getProperty("spring.jpa.database-platform")).isEqualTo("org.hibernate.dialect.PostgreSQLDialect");
+        assertThat(properties.getProperty("spring.flyway.enabled")).isEqualTo("true");
+        assertThat(properties.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
     }
 
     @Test
-    void testProfile_shouldUseIsolatedSqliteDatabase() throws Exception {
+    void testProfile_shouldUseInMemoryH2PostgresModeWithFlyway() throws Exception {
         Properties properties = load("application-test.properties");
 
-        assertThat(properties.getProperty("spring.datasource.url")).isEqualTo("jdbc:sqlite:target/test-advisor.db");
-        assertThat(properties.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("create-drop");
+        assertThat(properties.getProperty("spring.datasource.url")).startsWith("jdbc:h2:mem:advisortest");
+        assertThat(properties.getProperty("spring.datasource.driver-class-name")).isEqualTo("org.h2.Driver");
+        assertThat(properties.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
+        assertThat(properties.getProperty("spring.flyway.enabled")).isEqualTo("true");
     }
 
     private Properties load(String resourceName) throws Exception {

@@ -18,6 +18,7 @@ public class FaqController {
         authSessionHelper.resolveAuthenticatedStudent(session)
                 .ifPresent(student -> model.addAttribute("student", student));
         model.addAttribute("pageTitle", "Academic FAQ & Regulations");
+        model.addAttribute("activePage", "faq");
         return "faq";
     }
 }

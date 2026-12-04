@@ -1,6 +1,7 @@
-/* Offline-safe Tailwind CSS v3 utility layer aligned with SDU Academic Advisor theme (T-08) */
+/* Offline-safe Tailwind CSS utility layer aligned with Academic Linear theme (T-08) */
 .antialiased { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
-.font-sans { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+.font-sans { font-family: var(--font-sans, 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif); }
+.font-mono { font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace); }
 .min-h-screen { min-height: 100vh; }
 .w-full { width: 100%; }
 .max-w-md { max-width: 28rem; }
@@ -56,27 +57,27 @@
 .rounded-full { border-radius: 9999px; }
 
 .border { border-width: 1px; border-style: solid; }
-.border-slate-200 { border-color: #e2e8f0; }
-.border-indigo-200 { border-color: #c7d2fe; }
-.border-amber-300 { border-color: #fcd34d; }
-.border-emerald-200 { border-color: #a7f3d0; }
+.border-slate-200 { border-color: var(--border-hairline, #E5E7EB); }
+.border-indigo-200 { border-color: var(--ai-border, #c7d2fe); }
+.border-amber-300 { border-color: var(--warning-border, #fcd34d); }
+.border-emerald-200 { border-color: var(--success-border, #a7f3d0); }
 
-.bg-white { background-color: #ffffff; }
-.bg-slate-50 { background-color: #f8fafc; }
-.bg-slate-100 { background-color: #f1f5f9; }
-.bg-indigo-50 { background-color: #eef2ff; }
-.bg-indigo-600 { background-color: #4c6ef5; }
-.bg-amber-50 { background-color: #fffbeb; }
-.bg-emerald-50 { background-color: #ecfdf5; }
+.bg-white { background-color: var(--bg-surface, #ffffff); }
+.bg-slate-50 { background-color: var(--bg-subtle, #f8fafc); }
+.bg-slate-100 { background-color: var(--bg-hover, #f1f5f9); }
+.bg-indigo-50 { background-color: var(--ai-soft, #eef2ff); }
+.bg-indigo-600 { background-color: var(--brand, #1E40AF); }
+.bg-amber-50 { background-color: var(--warning-soft, #fffbeb); }
+.bg-emerald-50 { background-color: var(--success-soft, #ecfdf5); }
 
 .text-white { color: #ffffff; }
-.text-slate-600 { color: #475569; }
-.text-slate-700 { color: #334155; }
-.text-slate-900 { color: #0f172a; }
-.text-indigo-700 { color: #3b5bdb; }
-.text-amber-900 { color: #78350f; }
-.text-emerald-800 { color: #065f46; }
+.text-slate-600 { color: var(--text-secondary, #475569); }
+.text-slate-700 { color: var(--text-secondary, #334155); }
+.text-slate-900 { color: var(--text-primary, #0f172a); }
+.text-indigo-700 { color: var(--brand, #1E40AF); }
+.text-amber-900 { color: var(--warning, #78350f); }
+.text-emerald-800 { color: var(--success, #065f46); }
 
-.shadow-sm { box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05); }
-.shadow-md { box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08); }
+.shadow-sm { box-shadow: var(--shadow-xs); }
+.shadow-md { box-shadow: var(--shadow-sm); }
 .transition { transition-property: color, background-color, border-color, box-shadow, transform; transition-duration: 150ms; }

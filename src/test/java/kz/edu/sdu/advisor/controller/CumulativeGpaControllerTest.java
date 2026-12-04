@@ -32,6 +32,7 @@ class CumulativeGpaControllerTest {
     @Test
     void recalculatesOnEveryDashboardRequestAfterGradeAdditionUpdateAndRemoval() throws Exception {
         Long id = demoId();
+        clearGrades(id);
         MockHttpSession session = session("240103000");
         assertNull(standing(session).gpa());
 
@@ -54,6 +55,7 @@ class CumulativeGpaControllerTest {
     @Test
     void removingACompletionAlsoRemovesItsContribution() throws Exception {
         Long id = demoId();
+        clearGrades(id);
         grade(id, "CSS105", "A");
         assertEquals(4.0, standing(session("240103000")).gpa());
         jdbc.update("delete from student_courses where student_id = ? and course_id = (select id from courses where code = ?)",
@@ -65,6 +67,7 @@ class CumulativeGpaControllerTest {
     @Test
     void isolatesTwoStudentsEvenWhenTheyCompleteTheSameCourse() throws Exception {
         Long id = demoId();
+        clearGrades(id);
         grade(id, "CSS105", "A");
         Student other = new Student();
         other.setStudentId("us31-other");
@@ -85,6 +88,7 @@ class CumulativeGpaControllerTest {
 
     @Test
     void ungradedHistoryShowsUnavailableInsteadOfStaleSeededGpa() throws Exception {
+        clearGrades(demoId());
         mvc.perform(get("/dashboard").session(session("240103000")))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("N/A")))
@@ -101,6 +105,7 @@ class CumulativeGpaControllerTest {
     @Test
     void excludesEnrolledOnlyCoursesAndZeroCreditCourses() throws Exception {
         Long id = demoId();
+        clearGrades(id);
         grade(id, "CSS105", "A");
         grade(id, "MAT137", "F");
         jdbc.update("update courses set credits = 0 where code = ?", "MAT137");
@@ -118,6 +123,11 @@ class CumulativeGpaControllerTest {
 
     private Long demoId() {
         return students.findByStudentId("240103000").orElseThrow().getId();
+    }
+
+    private void clearGrades(Long studentId) {
+        jdbc.update("update student_courses set letter_grade = null, semester_taken = null where student_id = ?", studentId);
+        entityManager.clear();
     }
 
     private void grade(Long studentId, String code, String grade) {

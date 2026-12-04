@@ -59,9 +59,8 @@ public class AuthController {
 
     @GetMapping("/login")
     public String showLoginPage(HttpSession session) {
-        // If already logged in, redirect to planner
         if (authSessionHelper.isAuthenticated(session)) {
-            return "redirect:/planner";
+            return "redirect:/dashboard";
         }
         return "login";
     }
@@ -103,7 +102,7 @@ public class AuthController {
         }
 
         authSessionHelper.establishSession(session, student);
-        return "redirect:/planner";
+        return "redirect:/dashboard";
     }
 
     @GetMapping("/register")
@@ -203,7 +202,7 @@ public class AuthController {
         model.addAttribute("catalogYears", curriculumCourseRepository.findDistinctCatalogYears());
     }
 
-    @GetMapping("/logout")
+    @PostMapping("/logout")
     public String logout(HttpSession session) {
         authSessionHelper.clearSession(session);
         return "redirect:/login";

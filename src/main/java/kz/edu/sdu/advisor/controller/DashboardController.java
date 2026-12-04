@@ -1,10 +1,13 @@
 package kz.edu.sdu.advisor.controller;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpSession;
 import kz.edu.sdu.advisor.model.Student;
 import kz.edu.sdu.advisor.model.dto.AcademicStandingDto;
 import kz.edu.sdu.advisor.model.dto.CompletedCourseDto;
 import kz.edu.sdu.advisor.model.dto.CourseRecommendationDto;
+import kz.edu.sdu.advisor.model.dto.SemesterGpaPointDto;
 import kz.edu.sdu.advisor.repository.CourseCompletionRepository;
 import kz.edu.sdu.advisor.service.AcademicContextService;
 import kz.edu.sdu.advisor.service.AiService;
@@ -46,6 +49,7 @@ public class DashboardController {
     private final SemesterPlanService semesterPlanService;
     private final RegistrationAlertService registrationAlertService;
     private final RecommendedActionService recommendedActionService;
+    private final ObjectMapper objectMapper;
 
     @GetMapping("/dashboard")
     public String showDashboard(HttpSession session, Model model) {
@@ -58,11 +62,20 @@ public class DashboardController {
                 .stream().map(CompletedCourseDto::of).toList();
         AcademicStandingDto academicStanding = AcademicStandingDto.of(student,
                 cumulativeGpaService.calculate(completedCourses));
+        List<SemesterGpaPointDto> gpaTrend = cumulativeGpaService.calculateSemesterTrend(completedCourses);
+        String gpaTrendJson = "[]";
+        try {
+            gpaTrendJson = objectMapper.writeValueAsString(gpaTrend);
+        } catch (JsonProcessingException ignored) {}
+
         model.addAttribute("student", student);
         model.addAttribute("standing", academicStanding);
         model.addAttribute("enrolledCourses", academicStanding.enrolledCourses());
         model.addAttribute("completedCourses", completedCourses);
-        model.addAttribute("registrationAlert", registrationAlertService.getActiveAlert().orElse(null));
+        model.addAttribute("gpaTrend", gpaTrend);
+        model.addAttribute("gpaTrendJson", gpaTrendJson);
+        model.addAttribute("activePage", "dashboard");
+        model.addAttribute("registrationAlert", registrationAlertService.getActiveAlertForStudent(student.getStudentId()).orElse(null));
         model.addAttribute("recommendedAction", recommendedActionService.determineNextAction(
                 student, academicStanding.completedCredits(), academicStanding.enrolledCredits()));
         return "dashboard";
@@ -80,6 +93,7 @@ public class DashboardController {
     public ResponseEntity<Map<String, Object>> chat(
             @RequestParam("message") String message,
             @RequestParam(value = "page", required = false) String page,
+            @RequestParam(value = "context", required = false) String runtimeContext,
             HttpSession session) {
 
         Student student = authSessionHelper.resolveAuthenticatedStudent(session).orElse(null);
@@ -100,7 +114,8 @@ public class DashboardController {
                 : List.of();
 
         try {
-            String contextualPrompt = academicContextService.buildContextualPrompt(student, trimmed, page);
+            String contextualPrompt = academicContextService.buildContextualPrompt(
+                    student, trimmed, page, runtimeContext, recommendations);
             String reply = aiService.sendPrompt(contextualPrompt);
             if (reply == null || reply.isBlank()) {
                 reply = semesterPlanService.buildSmartFallbackReply(student, trimmed, page, recommendations);

@@ -13,6 +13,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -134,5 +135,21 @@ class RoadmapServiceTest {
                 .orElseThrow();
         assertThat(inf381Card.seasonMismatch()).isTrue();
         assertThat(inf381Card.seasonWarning()).contains("offered only in Fall");
+    }
+
+    @Test
+    @DisplayName("Pacing strategy persists across getRoadmap calls and COMPLETED courses cannot be moved or removed")
+    void pacingPersistenceAndCompletedCourseLock() {
+        roadmapService.applyPacingStrategy("240103000", "FAST_TRACK");
+        RoadmapBoardDto reloaded = roadmapService.getRoadmap("240103000");
+        assertThat(reloaded.activePacingStrategy()).isEqualTo("FAST_TRACK");
+
+        Course css105 = courseRepository.findByCode("CSS105").orElseThrow();
+        assertThatThrownBy(() -> roadmapService.moveCourseToSemester("240103000", css105.getId(), 3))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Completed");
+        assertThatThrownBy(() -> roadmapService.removeCourseFromRoadmap("240103000", css105.getId()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Completed");
     }
 }

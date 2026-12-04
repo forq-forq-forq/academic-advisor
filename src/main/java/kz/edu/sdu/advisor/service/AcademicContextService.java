@@ -8,6 +8,7 @@ import kz.edu.sdu.advisor.model.dto.AcademicStandingDto;
 import kz.edu.sdu.advisor.model.dto.CartDto;
 import kz.edu.sdu.advisor.model.dto.CartItemDto;
 import kz.edu.sdu.advisor.model.dto.CompletedCourseDto;
+import kz.edu.sdu.advisor.model.dto.CourseRecommendationDto;
 import kz.edu.sdu.advisor.model.dto.EnrolledCourseDto;
 import kz.edu.sdu.advisor.repository.CourseCompletionRepository;
 import kz.edu.sdu.advisor.repository.CourseRepository;
@@ -42,6 +43,16 @@ public class AcademicContextService {
 
     @Transactional(readOnly = true)
     public String buildContextualPrompt(Student student, String userMessage, String currentPage) {
+        return buildContextualPrompt(student, userMessage, currentPage, null, List.of());
+    }
+
+    @Transactional(readOnly = true)
+    public String buildContextualPrompt(
+            Student student,
+            String userMessage,
+            String currentPage,
+            String runtimeContext,
+            List<CourseRecommendationDto> recommendations) {
         if (student == null) {
             return userMessage;
         }
@@ -57,10 +68,12 @@ public class AcademicContextService {
 
         CartDto cart = cartService.getCart(student.getStudentId());
 
-        Set<String> satisfiedCodes = completedCourses.stream()
+        Set<String> completedCodes = completedCourses.stream()
                 .map(CompletedCourseDto::code)
                 .collect(Collectors.toSet());
-        cart.items().forEach(item -> satisfiedCodes.add(item.code()));
+        Set<String> inCartCodes = cart.items().stream()
+                .map(CartItemDto::code)
+                .collect(Collectors.toSet());
 
         Set<String> enrolledCodes = standing.enrolledCourses().stream()
                 .map(EnrolledCourseDto::code)
@@ -74,6 +87,8 @@ public class AcademicContextService {
                 : Map.of();
 
         List<Course> allCourses = courseRepository.findAll(Sort.by(Sort.Direction.ASC, "code"));
+        Map<String, Course> courseByCode = allCourses.stream()
+                .collect(Collectors.toMap(Course::getCode, c -> c, (a, b) -> a));
         Map<Long, List<String>> prereqsByCourseId = prerequisiteRepository.findAll().stream()
                 .collect(Collectors.groupingBy(
                         p -> p.getCourse().getId(),
@@ -81,10 +96,12 @@ public class AcademicContextService {
                 ));
 
         List<String> eligibleNextCourses = allCourses.stream()
-                .filter(c -> !satisfiedCodes.contains(c.getCode()) && !enrolledCodes.contains(c.getCode()))
+                .filter(c -> !completedCodes.contains(c.getCode())
+                        && !inCartCodes.contains(c.getCode())
+                        && !enrolledCodes.contains(c.getCode()))
                 .filter(c -> {
                     List<String> reqs = prereqsByCourseId.getOrDefault(c.getId(), List.of());
-                    return satisfiedCodes.containsAll(reqs);
+                    return completedCodes.containsAll(reqs);
                 })
                 .map(c -> {
                     CurriculumCourse cc = curriculumByCourseId.get(c.getId());
@@ -99,7 +116,7 @@ public class AcademicContextService {
         sb.append("You are a friendly, helpful AI Academic Advisor Copilot for SDU University (SITAM — Information Systems BSc.).\n");
         sb.append("Guidelines:\n");
         sb.append("1. Always reply in the SAME language the student used in their question (e.g. Russian if they wrote in Russian, English if in English).\n");
-        sb.append("2. Answer the student's specific question directly and conversationally.\n");
+        sb.append("2. Answer the student's specific question directly and conversationally using clean Markdown formatting.\n");
         sb.append("3. Do NOT output a full semester plan or list of courses unless the student explicitly asks you to build a semester plan or recommend courses.\n");
         sb.append("4. Use the student's academic profile below as background reference when relevant.\n\n");
         sb.append("=== STUDENT ACADEMIC PROFILE ===\n");
@@ -114,6 +131,10 @@ public class AcademicContextService {
           .append(" ECTS completed (").append(standing.remainingCredits()).append(" ECTS remaining)\n");
         if (StringUtils.hasText(currentPage)) {
             sb.append("- Student's Active Page in App: ").append(currentPage.trim()).append("\n");
+        }
+        if (StringUtils.hasText(runtimeContext)) {
+            sb.append("\n=== ACTIVE VIEW CONTEXT ===\n");
+            sb.append(runtimeContext.trim()).append("\n");
         }
 
         sb.append("\n=== COMPLETED COURSES (").append(completedCourses.size()).append(") ===\n");
@@ -141,9 +162,15 @@ public class AcademicContextService {
         if (cart.items().isEmpty()) {
             sb.append("Cart is currently empty.\n");
         } else {
+            double totalDiff = 0;
             for (CartItemDto item : cart.items()) {
-                sb.append("- ").append(item.code()).append(" (").append(item.name()).append(", ").append(item.credits()).append(" ECTS)\n");
+                Course courseEntity = courseByCode.get(item.code());
+                int diff = (courseEntity != null && courseEntity.getDifficulty() != null) ? courseEntity.getDifficulty() : 3;
+                totalDiff += diff;
+                sb.append("- ").append(item.code()).append(" (").append(item.name()).append(", ")
+                  .append(item.credits()).append(" ECTS, difficulty ").append(diff).append("/5)\n");
             }
+            sb.append(String.format(java.util.Locale.US, "- Average Cart Difficulty: %.1f / 5.0%n", totalDiff / cart.items().size()));
         }
 
         sb.append("\n=== ELIGIBLE NEXT COURSES (Prerequisites Met) ===\n");
@@ -153,11 +180,22 @@ public class AcademicContextService {
             eligibleNextCourses.forEach(line -> sb.append("- ").append(line).append("\n"));
         }
 
+        if (recommendations != null && !recommendations.isEmpty()) {
+            sb.append("\n=== VALIDATED RECOMMENDED COURSES (Render-synced Action Cards) ===\n");
+            sb.append("The UI will render interactive 'Add to Cart' cards for ONLY the exact courses below. ");
+            sb.append("Explain these exact courses and why they fit the student's degree & career goal, without inventing different courses:\n");
+            for (CourseRecommendationDto rec : recommendations) {
+                sb.append("- ").append(rec.code()).append(" (").append(rec.name()).append(", ")
+                  .append(rec.credits()).append(" ECTS, ").append(rec.courseType())
+                  .append(", difficulty ").append(rec.difficulty()).append("/5): ").append(rec.reason()).append("\n");
+            }
+        }
+
         sb.append("\n=== SDU KEY ACADEMIC REGULATIONS ===\n");
         sb.append("- Minimum passing grade: C (2.0) for core major courses, D (1.0) for general education.\n");
         sb.append("- Scholarship retention: GPA >= 3.00 with no failing grades.\n");
         sb.append("- Retakes: Up to 2 retakes per course; highest grade replaces previous in GPA.\n");
-        sb.append("- Workload: Light <= 15 ECTS, Balanced 16-30 ECTS, Overload > 30 ECTS (max 40 ECTS).\n");
+        sb.append("- Workload: Light < 15 ECTS, Balanced 15-30 ECTS, Overload > 30 ECTS (max 40 ECTS).\n");
 
         sb.append("\n=== STUDENT QUESTION ===\n");
         sb.append(userMessage);

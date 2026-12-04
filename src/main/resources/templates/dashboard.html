@@ -3,251 +3,294 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard — Academic Advisor</title>
+    <title>Dashboard — SDU Academic Advisor</title>
     <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
+    <script th:src="@{/js/theme-init.js}"></script>
     <link rel="stylesheet" th:href="@{/css/common.css}">
     <link rel="stylesheet" th:href="@{/css/tailwind-utilities.css}">
+    <link rel="stylesheet" th:href="@{/css/shell.css}">
     <link rel="stylesheet" th:href="@{/css/dashboard.css}">
     <link rel="stylesheet" th:href="@{/css/copilot.css}">
     <script th:src="@{/js/tailwind-config.js}" defer></script>
     <script th:src="@{/js/common.js}" defer></script>
+    <script th:src="@{/js/shell.js}" defer></script>
+    <script th:src="@{/js/dashboard.js}" defer></script>
     <script th:src="@{/js/copilot.js}" defer></script>
 </head>
 <body class="font-sans antialiased">
 
-<header>
-    <div class="brand">
-        <h1>🎓 Academic Advisor</h1>
-        <nav class="nav-links">
-            <a th:href="@{/dashboard}" class="active">Dashboard</a>
-            <a th:href="@{/planner}">Planner</a>
-            <a th:href="@{/gpa}">GPA Planner</a>
-            <a th:href="@{/profile}">Transcript</a>
-            <a th:href="@{/faq}">FAQ</a>
-        </nav>
-    </div>
-    <div class="user-actions">
-        <span class="student-info">
-            <span th:text="${student.name}">Student</span>
-            &nbsp;·&nbsp;
-            <span th:text="${student.studentId}">ID</span>
-        </span>
-        <a class="logout" th:href="@{/logout}">Log out</a>
-    </div>
-</header>
+<div class="app-shell">
+    <div th:replace="~{fragments/shell :: sidebar('dashboard', ${student})}"></div>
 
-<main>
-    <div class="dashboard-banners" th:if="${registrationAlert != null or recommendedAction != null}">
-        <section id="registration-alert-card"
-                 class="action-banner-card alert-banner-card rounded-xl shadow-sm"
-                 th:if="${registrationAlert != null}"
-                 th:classappend="${'urgency-' + #strings.toLowerCase(registrationAlert.urgencyLevel)}"
-                 aria-label="Course Registration Alert">
-            <div class="banner-body">
-                <span class="banner-badge">Registration Alert</span>
-                <h2 class="banner-title" th:text="${registrationAlert.title}">Fall 2026 Course Registration</h2>
-                <p class="banner-message" th:text="${registrationAlert.message}">Registration opens soon.</p>
-            </div>
-            <a class="banner-cta" th:href="@{${registrationAlert.ctaUrl}}" th:text="${registrationAlert.ctaLabel}">Open Planner</a>
-        </section>
+    <div class="app-main-wrap">
+        <div th:replace="~{fragments/shell :: topbar('Dashboard', ${standing.majorName + ' · Semester ' + (standing.currentSemester != null ? standing.currentSemester : 1)})}"></div>
 
-        <section id="recommended-next-action-card"
-                 class="action-banner-card next-action-card rounded-xl shadow-sm"
-                 th:if="${recommendedAction != null}"
-                 aria-label="Recommended Next Action">
-            <div class="banner-body">
-                <span class="banner-badge">Recommended Next Action</span>
-                <h2 class="banner-title" th:text="${recommendedAction.headline}">Build your Fall 2026 plan</h2>
-                <p class="banner-message" th:text="${recommendedAction.description}">Plan your upcoming semester courses.</p>
-            </div>
-            <a class="banner-cta" th:href="@{${recommendedAction.ctaUrl}}" th:text="${recommendedAction.ctaLabel}">Open Planner</a>
-        </section>
-    </div>
-
-    <!-- Left Column: Academic Standing Overview (US-07) -->
-    <section class="panel standing-panel" aria-label="Academic Standing Overview">
-        <h2 class="panel-title">
-            📊 Academic Standing
-        </h2>
-
-        <div class="standing-grid">
-            <!-- GPA Card -->
-            <div class="gpa-card">
-                <div class="gpa-info">
-                    <span class="gpa-label">Cumulative GPA</span>
-                    <div class="gpa-value-row">
-                        <span id="gpa-display" class="gpa-value" th:text="${standing.formattedGpa}">3.80</span>
-                        <span class="gpa-scale">/ 4.00</span>
+        <main class="app-content dashboard-content">
+            <!-- Priority Alert & Next Action Row -->
+            <div class="dashboard-banners" th:if="${registrationAlert != null or recommendedAction != null}">
+                <section id="registration-alert-card"
+                         class="action-banner-card alert-banner-card"
+                         th:if="${registrationAlert != null}"
+                         th:classappend="${'urgency-' + #strings.toLowerCase(registrationAlert.urgencyLevel)}"
+                         aria-label="Course Registration Alert">
+                    <div class="banner-body">
+                        <span class="banner-badge">Registration Alert</span>
+                        <h2 class="banner-title" th:text="${registrationAlert.title}">Fall 2026 Course Registration</h2>
+                        <p class="banner-message" th:text="${registrationAlert.message}">Registration opens soon.</p>
                     </div>
-                    <span class="gpa-scale">Based on recorded grades</span>
-                </div>
-                <div>
-                    <span id="standing-badge"
-                          class="standing-badge"
-                          th:classappend="${standing.standingClass}"
-                          th:text="${standing.standingLabel}">Honor Standing</span>
-                </div>
+                    <a class="btn btn-brand banner-cta" th:href="@{${registrationAlert.ctaUrl}}" th:text="${registrationAlert.ctaLabel}">Open Planner</a>
+                </section>
+
+                <section id="recommended-next-action-card"
+                         class="action-banner-card next-action-card"
+                         th:if="${recommendedAction != null}"
+                         aria-label="Recommended Next Action">
+                    <div class="banner-body">
+                        <span class="banner-badge">Recommended Next Action</span>
+                        <h2 class="banner-title" th:text="${recommendedAction.headline}">Build your Fall 2026 plan</h2>
+                        <p class="banner-message" th:text="${recommendedAction.description}">Plan your upcoming semester courses.</p>
+                    </div>
+                    <a class="btn btn-secondary banner-cta" th:href="@{${recommendedAction.ctaUrl}}" th:text="${recommendedAction.ctaLabel}">Open Planner</a>
+                </section>
             </div>
 
-            <!-- Degree Credit Progress Ring (US-07) -->
-            <div class="progress-card">
-                <div class="ring-wrapper" aria-label="Degree Completion Progress Ring">
-                    <svg class="ring-svg" viewBox="0 0 130 130">
-                        <circle class="ring-track" cx="65" cy="65" r="50"></circle>
-                        <!-- Circumference = 2 * PI * 50 = 314.159 -->
-                        <circle class="ring-fill" cx="65" cy="65" r="50"
-                                stroke-dasharray="314.159"
-                                th:attr="stroke-dashoffset=${314.159 - (314.159 * standing.completionPercent / 100.0)}"
-                                style="stroke-dashoffset: 278.8;"></circle>
-                    </svg>
-                    <div class="ring-center-text">
-                        <span id="ring-percent" class="ring-percent"
-                              th:text="${#numbers.formatDecimal(standing.completionPercent, 1, 1) + '%'}">11.3%</span>
-                        <span class="ring-subtext">Completed</span>
+            <!-- Onboarding Checklist for Freshman / Empty Transcript -->
+            <section class="panel onboarding-bento-card" th:if="${#lists.isEmpty(completedCourses)}" aria-label="Getting Started Checklist">
+                <div class="onboarding-header">
+                    <div>
+                        <span class="onboarding-eyebrow">Quick Onboarding</span>
+                        <h2 class="onboarding-title">Set up your 4-year academic workspace in 3 steps</h2>
                     </div>
+                    <a th:href="@{/profile}" class="btn btn-brand">Start with Transcript</a>
                 </div>
-
-                <div class="progress-details">
-                    <div class="stat-item">
-                        <span class="stat-label">Degree Progress:</span>
-                        <span class="stat-val highlight" id="completed-credits"
-                              th:text="${standing.completedCredits + ' / ' + standing.totalDegreeCredits + ' ECTS completed'}">27 / 240 ECTS completed</span>
-                    </div>
-                    <div class="stat-item">
-                        <span class="stat-label">Currently Enrolled:</span>
-                        <span class="stat-val" id="enrolled-credits"
-                              th:text="${standing.enrolledCredits + ' ECTS'}">14 ECTS</span>
-                    </div>
-                    <div class="stat-item">
-                        <span class="stat-label">Remaining to Graduate:</span>
-                        <span class="stat-val" id="remaining-credits"
-                              th:text="${standing.remainingCredits + ' ECTS'}">213 ECTS</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Academic Program Info -->
-            <div class="program-card">
-                <div class="program-item">
-                    <span class="program-label">Major</span>
-                    <span class="program-val" th:text="${standing.majorName}">Computer Science</span>
-                </div>
-                <div class="program-item">
-                    <span class="program-label">Faculty</span>
-                    <span class="program-val" th:text="${standing.facultyName}">FE&NS</span>
-                </div>
-                <div class="program-item">
-                    <span class="program-label">Catalog Year</span>
-                    <span class="program-val" th:text="${standing.catalogYear != null ? standing.catalogYear : '2024'}">2024</span>
-                </div>
-                <div class="program-item">
-                    <span class="program-label">Current Semester</span>
-                    <span class="program-val" th:text="${standing.currentSemester != null ? ('Semester ' + standing.currentSemester) : 'Semester 3'}">Semester 3</span>
-                </div>
-            </div>
-
-            <!-- CTA to Course Planner -->
-            <a th:href="@{/planner}" class="btn-planner-cta">
-                <span>🗓️ Open Course Planner</span>
-                <span>→</span>
-            </a>
-        </div>
-    </section>
-
-    <!-- Right Column: Courses & Academic Record -->
-    <section class="panel standing-panel" aria-label="Course Overview">
-        <h2 class="panel-title">
-            📚 Courses &amp; Academic Record
-        </h2>
-
-        <div class="standing-grid">
-            <!-- Currently Enrolled Courses (US-08) -->
-            <div class="enrolled-courses-card" aria-label="Currently Enrolled Courses">
-                <div class="enrolled-header">
-                    <h3 class="enrolled-title">📚 Currently Enrolled Courses</h3>
-                    <div class="enrolled-item-actions">
-                        <span class="enrolled-badge" id="enrolled-total-badge" th:text="${standing.enrolledCredits + ' ECTS'}">14 ECTS</span>
-                        <form th:if="${!#lists.isEmpty(standing.enrolledCourses)}"
-                              th:action="@{/planner/enrolled/return-to-cart}"
-                              method="post"
-                              style="margin: 0;">
-                            <input type="hidden" name="redirect" value="/planner">
-                            <button type="submit"
-                                    class="btn-return-cart-dash"
-                                    title="Вернуть принятые курсы в корзину для изменения">
-                                ✏️ Изменить
-                            </button>
-                        </form>
-                    </div>
-                </div>
-
-                <!-- If courses enrolled -->
-                <ul class="enrolled-list" id="enrolled-courses-list" th:if="${!#lists.isEmpty(standing.enrolledCourses)}">
-                    <li class="enrolled-item" th:each="course : ${standing.enrolledCourses}">
-                        <div class="enrolled-course-info">
-                            <span class="enrolled-course-code" th:text="${course.code}">CS201</span>
-                            <span class="enrolled-course-name" th:text="${course.name}">Data Structures</span>
+                <div class="onboarding-steps">
+                    <a th:href="@{/profile}" class="onboarding-step">
+                        <span class="step-num">1</span>
+                        <div>
+                            <strong>Record completed courses</strong>
+                            <p>Unlock exact cumulative GPA &amp; prerequisite tracking</p>
                         </div>
+                    </a>
+                    <a th:href="@{/planner}" class="onboarding-step">
+                        <span class="step-num">2</span>
+                        <div>
+                            <strong>Build your semester cart</strong>
+                            <p>Check workload balance and copy registration codes</p>
+                        </div>
+                    </a>
+                    <a th:href="@{/gpa}" class="onboarding-step">
+                        <span class="step-num">3</span>
+                        <div>
+                            <strong>Simulate target grades</strong>
+                            <p>Verify scholarship (&ge; 3.00) &amp; probation thresholds</p>
+                        </div>
+                    </a>
+                </div>
+            </section>
+
+            <!-- 12-Column Bento Grid -->
+            <div class="bento-grid">
+                <!-- Bento Tile 1: Cumulative GPA Hero + Standing -->
+                <section class="panel bento-tile bento-gpa" aria-label="Academic Standing Overview">
+                    <div class="panel-title">
+                        <span class="panel-title-group">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg>
+                            <span>Academic Standing</span>
+                        </span>
+                        <span id="standing-badge"
+                              class="standing-badge"
+                              th:classappend="${standing.standingClass}"
+                              th:text="${standing.standingLabel}">Honor Standing</span>
+                    </div>
+
+                    <div class="gpa-hero-block">
+                        <span class="gpa-label">Cumulative GPA</span>
+                        <div class="gpa-value-row">
+                            <span id="gpa-display" class="gpa-value tabular-nums" th:text="${standing.formattedGpa}">3.80</span>
+                            <span class="gpa-scale">/ 4.00</span>
+                        </div>
+                        <span class="gpa-caption">Calculated from recorded transcript grades</span>
+                    </div>
+
+                    <div class="program-card">
+                        <div class="program-item">
+                            <span class="program-label">Major</span>
+                            <span class="program-val" th:text="${standing.majorName}">Information Systems</span>
+                        </div>
+                        <div class="program-item">
+                            <span class="program-label">Faculty</span>
+                            <span class="program-val" th:text="${standing.facultyName}">SITAM</span>
+                        </div>
+                        <div class="program-item">
+                            <span class="program-label">Catalog Year</span>
+                            <span class="program-val tabular-nums" th:text="${standing.catalogYear != null ? standing.catalogYear : '2024'}">2024</span>
+                        </div>
+                        <div class="program-item">
+                            <span class="program-label">Current Semester</span>
+                            <span class="program-val" th:text="${standing.currentSemester != null ? ('Semester ' + standing.currentSemester) : 'Semester 3'}">Semester 3</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Bento Tile 2: GPA Trend Area/Sparkline Chart -->
+                <section class="panel bento-tile bento-trend" aria-label="GPA Trajectory">
+                    <div class="panel-title">
+                        <span class="panel-title-group">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+                            <span>GPA Trajectory</span>
+                        </span>
+                        <a th:href="@{/gpa}" class="bento-link">Simulate Grades →</a>
+                    </div>
+                    <div id="dashboard-gpa-chart"
+                         class="gpa-chart-host"
+                         th:attr="data-gpa-trend=${gpaTrendJson}">
+                    </div>
+                </section>
+
+                <!-- Bento Tile 3: Degree ECTS Progress Ring -->
+                <section class="panel bento-tile bento-progress" aria-label="Degree Completion Progress">
+                    <div class="panel-title">
+                        <span class="panel-title-group">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+                            <span>Degree Progress</span>
+                        </span>
+                        <a th:href="@{/planner}" class="bento-link">Open Planner →</a>
+                    </div>
+
+                    <div class="progress-card">
+                        <div class="ring-wrapper" aria-label="Degree Completion Progress Ring">
+                            <svg class="ring-svg" viewBox="0 0 130 130">
+                                <circle class="ring-track" cx="65" cy="65" r="50"></circle>
+                                <circle class="ring-fill" cx="65" cy="65" r="50"
+                                        stroke-dasharray="314.159"
+                                        th:attr="stroke-dashoffset=${314.159 - (314.159 * standing.completionPercent / 100.0)}"
+                                        style="stroke-dashoffset: 278.8;"></circle>
+                            </svg>
+                            <div class="ring-center-text">
+                                <span id="ring-percent" class="ring-percent tabular-nums"
+                                      th:text="${#numbers.formatDecimal(standing.completionPercent, 1, 1) + '%'}">17.1%</span>
+                                <span class="ring-subtext">Completed</span>
+                            </div>
+                        </div>
+
+                        <div class="progress-details">
+                            <div class="stat-item">
+                                <span class="stat-label">Degree Progress</span>
+                                <span class="stat-val highlight tabular-nums" id="completed-credits"
+                                      th:text="${standing.completedCredits + ' / ' + standing.totalDegreeCredits + ' ECTS completed'}">41 / 240 ECTS completed</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Currently Enrolled</span>
+                                <span class="stat-val tabular-nums" id="enrolled-credits"
+                                      th:text="${standing.enrolledCredits + ' ECTS'}">20 ECTS</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Remaining to Graduate</span>
+                                <span class="stat-val tabular-nums" id="remaining-credits"
+                                      th:text="${standing.remainingCredits + ' ECTS'}">199 ECTS</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="progress-actions-row">
+                        <a th:href="@{/planner}" class="btn btn-brand">Open Course Planner</a>
+                        <button type="button" id="dash-ai-plan-btn" class="btn btn-ai">Build Next Semester with AI</button>
+                    </div>
+                </section>
+
+                <!-- Bento Tile 4: Currently Enrolled Courses -->
+                <section class="panel bento-tile bento-enrolled" aria-label="Currently Enrolled Courses">
+                    <div class="panel-title">
+                        <span class="panel-title-group">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+                            <span>Currently Enrolled Courses</span>
+                        </span>
                         <div class="enrolled-item-actions">
-                            <span class="enrolled-course-credits" th:text="${course.formattedCredits}">4 ECTS</span>
-                            <form th:action="@{/planner/enrolled/cancel}" method="post" style="margin: 0;">
-                                <input type="hidden" name="courseId" th:value="${course.id}">
-                                <input type="hidden" name="redirect" value="/dashboard">
-                                <button type="submit"
-                                        class="btn-cancel-enrolled-dash"
-                                        title="Отменить курс">
-                                    ↩️ Отменить
-                                </button>
+                            <span class="enrolled-badge tabular-nums" id="enrolled-total-badge" th:text="${standing.enrolledCredits + ' ECTS'}">20 ECTS</span>
+                            <form th:if="${!#lists.isEmpty(standing.enrolledCourses)}"
+                                  th:action="@{/planner/enrolled/return-to-cart}"
+                                  method="post"
+                                  data-confirm="Move all currently enrolled courses back to your Semester Cart for editing?"
+                                  data-confirm-title="Edit Enrolled Selection"
+                                  data-confirm-ok="Move to Cart"
+                                  data-confirm-danger="false">
+                                <input type="hidden" name="redirect" value="/planner">
+                                <button type="submit" class="btn btn-secondary btn-xs">Edit in Cart</button>
                             </form>
                         </div>
-                    </li>
-                </ul>
+                    </div>
 
-                <!-- Empty state -->
-                <div class="enrolled-empty" id="enrolled-empty-state" th:if="${#lists.isEmpty(standing.enrolledCourses)}">
-                    <p>No courses enrolled for this semester.</p>
-                    <a th:href="@{/planner}" class="empty-planner-link">Go to Course Planner →</a>
-                </div>
+                    <ul class="enrolled-list" id="enrolled-courses-list" th:if="${!#lists.isEmpty(standing.enrolledCourses)}">
+                        <li class="enrolled-item" th:each="course : ${standing.enrolledCourses}">
+                            <div class="enrolled-course-info">
+                                <span class="enrolled-course-code mono" th:text="${course.code}">CSS215</span>
+                                <span class="enrolled-course-name" th:text="${course.name}">Introduction to Algorithms</span>
+                            </div>
+                            <div class="enrolled-item-actions">
+                                <span class="enrolled-course-credits tabular-nums" th:text="${course.formattedCredits}">5 ECTS</span>
+                                <form th:action="@{/planner/enrolled/cancel}"
+                                      method="post"
+                                      th:attr="data-confirm=${'Drop ' + course.code + ' from your currently enrolled courses?'}">
+                                    <input type="hidden" name="courseId" th:value="${course.id}">
+                                    <input type="hidden" name="redirect" value="/dashboard">
+                                    <button type="submit" class="btn btn-danger-soft btn-xs">Drop</button>
+                                </form>
+                            </div>
+                        </li>
+                    </ul>
+
+                    <div class="enrolled-empty" id="enrolled-empty-state" th:if="${#lists.isEmpty(standing.enrolledCourses)}">
+                        <p>No courses enrolled for this semester yet.</p>
+                        <a th:href="@{/planner}" class="bento-link">Go to Course Planner →</a>
+                    </div>
+                </section>
+
+                <!-- Bento Tile 5: Completed Courses History -->
+                <section class="panel bento-tile bento-completed" aria-label="Completed Courses">
+                    <div class="panel-title">
+                        <span class="panel-title-group">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                            <span>Completed Courses</span>
+                        </span>
+                        <a th:href="@{/profile}" class="bento-link">Manage Transcript →</a>
+                    </div>
+
+                    <div class="completed-table-wrapper" tabindex="0" role="region" aria-label="Completed course history"
+                         th:if="${!#lists.isEmpty(completedCourses)}">
+                        <table class="completed-table" id="completed-courses-table">
+                            <thead>
+                            <tr>
+                                <th scope="col">Code</th>
+                                <th scope="col">Course</th>
+                                <th scope="col">Letter Grade</th>
+                                <th scope="col">Credits (ECTS)</th>
+                                <th scope="col">Semester Taken</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="course : ${completedCourses}">
+                                <td th:text="${course.code}"></td>
+                                <td th:text="${course.name}"></td>
+                                <td th:text="${course.letterGrade}"></td>
+                                <td th:text="${course.credits != null ? course.credits : 'Not recorded'}"></td>
+                                <td th:text="${course.semesterTaken}"></td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="enrolled-empty" id="completed-empty-state" th:if="${#lists.isEmpty(completedCourses)}">
+                        <p>No completed courses yet.</p>
+                        <a th:href="@{/profile}" class="bento-link">Add Transcript Grades →</a>
+                    </div>
+                </section>
             </div>
+        </main>
+    </div>
+</div>
 
-            <div class="enrolled-courses-card" aria-label="Completed Courses">
-                <div class="completed-table-wrapper" tabindex="0" role="region" aria-label="Completed course history"
-                     th:if="${!#lists.isEmpty(completedCourses)}">
-                    <table class="completed-table" id="completed-courses-table">
-                        <caption>Completed Courses</caption>
-                        <thead>
-                        <tr>
-                            <th scope="col">Code</th>
-                            <th scope="col">Course</th>
-                            <th scope="col">Letter Grade</th>
-                            <th scope="col">Credits (ECTS)</th>
-                            <th scope="col">Semester Taken</th>
-                        </tr>
-                        </thead>
-                        <tbody>
-                        <tr th:each="course : ${completedCourses}">
-                            <td th:text="${course.code}"></td>
-                            <td th:text="${course.name}"></td>
-                            <td th:text="${course.letterGrade}"></td>
-                            <td th:text="${course.credits != null ? course.credits : 'Not recorded'}"></td>
-                            <td th:text="${course.semesterTaken}"></td>
-                        </tr>
-                        </tbody>
-                    </table>
-                </div>
-                <div id="completed-empty-state" th:if="${#lists.isEmpty(completedCourses)}">
-                    <h3 class="enrolled-title">Completed Courses</h3>
-                    <p>No completed courses yet.</p>
-                </div>
-                <div style="margin-top: 0.35rem; text-align: right;">
-                    <a th:href="@{/profile}" class="empty-planner-link">Manage Transcript (US-30) →</a>
-                </div>
-            </div>
-        </div>
-    </section>
-</main>
-
+<div th:replace="~{fragments/shell :: overlays}"></div>
 <div th:replace="~{fragments/copilot :: copilotWidget}"></div>
 
 </body>

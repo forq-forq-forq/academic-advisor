@@ -1,5 +1,7 @@
 package kz.edu.sdu.advisor.controller;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpSession;
 import kz.edu.sdu.advisor.model.Student;
 import kz.edu.sdu.advisor.model.dto.AcademicStandingDto;
@@ -33,6 +35,7 @@ public class GpaController {
     private final GpaSimulationService gpaSimulationService;
     private final TranscriptService transcriptService;
     private final CumulativeGpaService cumulativeGpaService;
+    private final ObjectMapper objectMapper;
 
     @GetMapping("/gpa")
     public String showGpaPlanner(HttpSession session, Model model) {
@@ -47,11 +50,17 @@ public class GpaController {
         AcademicStandingDto standing = AcademicStandingDto.of(student, effectiveGpa);
 
         GpaSimulationResultDto simulation = gpaSimulationService.simulate(student.getStudentId(), Map.of());
+        String gpaTrendJson = "[]";
+        try {
+            gpaTrendJson = objectMapper.writeValueAsString(simulation.gpaTrend());
+        } catch (JsonProcessingException ignored) {}
 
         model.addAttribute("student", student);
         model.addAttribute("standing", standing);
         model.addAttribute("simulation", simulation);
+        model.addAttribute("gpaTrendJson", gpaTrendJson);
         model.addAttribute("supportedGrades", GpaSimulationService.GPA_LETTER_GRADES);
+        model.addAttribute("activePage", "gpa");
         return "gpa";
     }
 

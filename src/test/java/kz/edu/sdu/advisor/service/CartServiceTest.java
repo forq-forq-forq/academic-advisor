@@ -1,5 +1,6 @@
 package kz.edu.sdu.advisor.service;
 
+import kz.edu.sdu.advisor.exception.PrerequisiteNotMetException;
 import kz.edu.sdu.advisor.model.Course;
 import kz.edu.sdu.advisor.model.dto.CartDto;
 import kz.edu.sdu.advisor.model.dto.EnrolledCourseDto;
@@ -101,15 +102,15 @@ class CartServiceTest {
         assertThat(cartService.getWorkloadState(20)).isEqualTo("Balanced");
         assertThat(cartService.getWorkloadColor(20)).isEqualTo("yellow");
 
-        assertThat(cartService.getWorkloadState(29)).isEqualTo("Balanced");
-        assertThat(cartService.getWorkloadColor(29)).isEqualTo("yellow");
+        assertThat(cartService.getWorkloadState(30)).isEqualTo("Balanced");
+        assertThat(cartService.getWorkloadColor(30)).isEqualTo("yellow");
     }
 
     @Test
-    @DisplayName("QA-4: Overload state threshold (>= 30 credits)")
+    @DisplayName("QA-4: Overload state threshold (> 30 credits)")
     void overloadThreshold_shouldEvaluateToOverloadAndRed() {
-        assertThat(cartService.getWorkloadState(30)).isEqualTo("Overload");
-        assertThat(cartService.getWorkloadColor(30)).isEqualTo("red");
+        assertThat(cartService.getWorkloadState(31)).isEqualTo("Overload");
+        assertThat(cartService.getWorkloadColor(31)).isEqualTo("red");
 
         assertThat(cartService.getWorkloadState(40)).isEqualTo("Overload");
         assertThat(cartService.getWorkloadColor(40)).isEqualTo("red");
@@ -231,16 +232,19 @@ class CartServiceTest {
     }
 
     @Test
-    @DisplayName("US-12 Fix: Adding a prerequisite course to cart allows subsequently adding dependent course")
-    void addPrerequisiteToCart_allowsAddingDependentCourse() {
+    @DisplayName("Strict Prerequisites: Staging a prerequisite in cart does NOT allow adding dependent course")
+    void stagingPrerequisiteInCart_doesNotSatisfyCompletedPrerequisiteRule() {
         Course css215 = courseRepository.findByCode("CSS215").orElseThrow();
         Course css217 = courseRepository.findByCode("CSS217").orElseThrow();
 
-        cartService.addCourse(STUDENT_ID, css215.getId());
-        CartDto updatedCart = cartService.addCourse(STUDENT_ID, css217.getId());
-        assertThat(updatedCart.items())
+        CartDto withPrereq = cartService.addCourse(STUDENT_ID, css215.getId());
+        assertThat(withPrereq.items())
                 .extracting(kz.edu.sdu.advisor.model.dto.CartItemDto::code)
-                .contains("CSS215", "CSS217");
+                .contains("CSS215");
+
+        assertThatThrownBy(() -> cartService.addCourse(STUDENT_ID, css217.getId()))
+                .isInstanceOf(PrerequisiteNotMetException.class)
+                .hasMessageContaining("CSS215");
     }
 
     @Test
@@ -275,14 +279,12 @@ class CartServiceTest {
     }
 
     @Test
-    @DisplayName("US-12 Fix: Removing a prerequisite course from cart cascades removal of dependent course")
-    void removePrerequisiteFromCart_shouldCascadeRemoveDependentCourse() {
+    @DisplayName("Removing a staged prerequisite course from cart removes it cleanly")
+    void removePrerequisiteFromCart_shouldRemoveCleanly() {
         Course css215 = courseRepository.findByCode("CSS215").orElseThrow();
-        Course css217 = courseRepository.findByCode("CSS217").orElseThrow();
 
         cartService.addCourse(STUDENT_ID, css215.getId());
-        cartService.addCourse(STUDENT_ID, css217.getId());
-        assertThat(cartService.getCart(STUDENT_ID).items()).hasSize(2);
+        assertThat(cartService.getCart(STUDENT_ID).items()).hasSize(1);
 
         CartDto afterRemove = cartService.removeCourse(STUDENT_ID, css215.getId());
         assertThat(afterRemove.items()).isEmpty();

@@ -97,10 +97,11 @@ public class SemesterPlanService {
                 .map(CartItemDto::courseId)
                 .collect(Collectors.toSet());
 
-        Set<String> satisfiedCodes = completedCourses.stream()
+        Set<String> completedCodes = completedCourses.stream()
                 .map(CompletedCourseDto::code)
                 .collect(Collectors.toSet());
-        cart.items().forEach(item -> satisfiedCodes.add(item.code()));
+        Set<String> excludedCodes = new java.util.HashSet<>(completedCodes);
+        cart.items().forEach(item -> excludedCodes.add(item.code()));
 
         Set<String> enrolledCodes = student.getEnrolledCourses() != null
                 ? student.getEnrolledCourses().stream().map(Course::getCode).collect(Collectors.toSet())
@@ -114,10 +115,10 @@ public class SemesterPlanService {
 
         List<Course> eligible = courseRepository.findAll(Sort.by(Sort.Direction.ASC, "code"))
                 .stream()
-                .filter(c -> !satisfiedCodes.contains(c.getCode()) && !enrolledCodes.contains(c.getCode()))
+                .filter(c -> !excludedCodes.contains(c.getCode()) && !enrolledCodes.contains(c.getCode()))
                 .filter(c -> {
                     List<String> reqs = prereqsByCourseId.getOrDefault(c.getId(), List.of());
-                    return satisfiedCodes.containsAll(reqs);
+                    return completedCodes.containsAll(reqs);
                 })
                 .sorted(Comparator.comparingInt((Course c) -> scoreCoursePriority(
                         c, curriculumByCourseId.get(c.getId()), electivesFocus, careerGoal))
@@ -217,24 +218,70 @@ public class SemesterPlanService {
             return buildFallbackAdvisorReply(student, recommendations);
         }
 
-        // 3. Cart / workload balance questions
+        // 3. Cart / workload balance questions (US-44: difficulty & swap suggestions)
         if (lower.contains("cart") || lower.contains("balance") || lower.contains("workload") || lower.contains("overload") || lower.contains("корзин")) {
+            Map<String, Course> courseByCode = allCourses.stream()
+                    .collect(Collectors.toMap(Course::getCode, c -> c, (a, b) -> a));
+            Set<String> completedCodes = completedCourses.stream().map(CompletedCourseDto::code).collect(Collectors.toSet());
+            Set<String> cartCodes = cart.items().stream().map(CartItemDto::code).collect(Collectors.toSet());
+            Set<String> enrolledCodes = standing.enrolledCourses().stream().map(EnrolledCourseDto::code).collect(Collectors.toSet());
+
             StringBuilder sb = new StringBuilder();
-            sb.append("📊 Your Semester Cart currently has ").append(cart.totalCredits())
-              .append(" / ").append(cart.maxCredits()).append(" ECTS (Workload: ").append(cart.workloadState()).append(").\n");
+            sb.append("**Semester Cart Balance Analysis:** ")
+              .append(cart.totalCredits()).append(" / ").append(cart.maxCredits())
+              .append(" ECTS (`").append(cart.workloadState()).append("`).\n\n");
             if (cart.items().isEmpty()) {
-                sb.append("Your cart is currently empty. Click 'Build my next semester' to get personalized course recommendations.");
+                sb.append("Your cart is currently empty. Click **Build my next semester** to get personalized course recommendations.");
             } else {
-                sb.append("Courses in cart: ")
-                  .append(cart.items().stream().map(i -> i.code() + " (" + i.credits() + " ECTS)").collect(Collectors.joining(", ")))
-                  .append(".\n");
+                List<Course> cartEntities = cart.items().stream()
+                        .map(i -> courseByCode.get(i.code()))
+                        .filter(java.util.Objects::nonNull)
+                        .toList();
+                double avgDiff = cartEntities.stream()
+                        .mapToInt(c -> c.getDifficulty() != null ? c.getDifficulty() : 3)
+                        .average()
+                        .orElse(3.0);
+
+                sb.append("• **Courses in cart:** ")
+                  .append(cart.items().stream().map(i -> {
+                      Course ce = courseByCode.get(i.code());
+                      int d = (ce != null && ce.getDifficulty() != null) ? ce.getDifficulty() : 3;
+                      return i.code() + " (" + i.credits() + " ECTS, diff " + d + "/5)";
+                  }).collect(Collectors.joining(", ")))
+                  .append("\n");
+                sb.append(String.format(Locale.US, "• **Average Difficulty:** %.1f / 5.0%n", avgDiff));
+
                 if (cart.exceedsLimit()) {
-                    sb.append("⚠️ Warning: You exceed the maximum limit by ").append(cart.excessCredits())
-                      .append(" ECTS. Consider removing 1–2 courses.");
+                    sb.append("\n⚠️ **Over Max Limit:** You exceed the maximum limit by ")
+                      .append(cart.excessCredits()).append(" ECTS. Remove 1–2 courses before registering.");
                 } else if (cart.totalCredits() > TARGET_BALANCED_CREDITS) {
-                    sb.append("ℹ️ Your load is above 30 ECTS (Overload). A balanced semester is typically 16–30 ECTS.");
+                    sb.append("\n⚠️ **Credit Overload:** Your load is above 30 ECTS. A balanced semester is 15–30 ECTS.");
                 } else {
-                    sb.append("✅ Your credit load is within the recommended SDU limit (≤ 30 ECTS).");
+                    sb.append("\n✅ Your credit load is within the balanced SDU range (≤ 30 ECTS).");
+                }
+
+                List<Course> heavyCourses = cartEntities.stream()
+                        .filter(c -> (c.getDifficulty() != null ? c.getDifficulty() : 3) >= 4)
+                        .toList();
+                if (!heavyCourses.isEmpty() && (avgDiff >= 3.5 || cart.totalCredits() > TARGET_BALANCED_CREDITS || heavyCourses.size() >= 2)) {
+                    List<Course> lighterSwaps = allCourses.stream()
+                            .filter(c -> !completedCodes.contains(c.getCode())
+                                    && !cartCodes.contains(c.getCode())
+                                    && !enrolledCodes.contains(c.getCode()))
+                            .filter(c -> (c.getDifficulty() != null ? c.getDifficulty() : 3) <= 2)
+                            .filter(c -> completedCodes.containsAll(prereqsByCourseId.getOrDefault(c.getId(), List.of())))
+                            .limit(2)
+                            .toList();
+                    if (!lighterSwaps.isEmpty()) {
+                        Course heavy = heavyCourses.get(0);
+                        String swapOptions = lighterSwaps.stream()
+                                .map(s -> "**" + s.getCode() + "** (" + s.getName() + ", " + s.getCredits() + " ECTS, diff " + (s.getDifficulty() != null ? s.getDifficulty() : 2) + "/5)")
+                                .collect(Collectors.joining(" or "));
+                        sb.append("\n\n💡 **Swap Suggestion:** To reduce intensity around **")
+                          .append(heavy.getCode()).append("** (difficulty ")
+                          .append(heavy.getDifficulty()).append("/5), consider swapping one heavy course for ")
+                          .append(swapOptions).append(".");
+                    }
                 }
             }
             return sb.toString();

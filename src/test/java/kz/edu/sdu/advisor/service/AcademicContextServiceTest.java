@@ -45,16 +45,19 @@ class AcademicContextServiceTest {
 
         Student student = studentRepository.findByStudentId("240103000").orElseThrow();
         String prompt = academicContextService.buildContextualPrompt(
-                student, "What courses should I take next?", "/planner");
+                student, "What courses should I take next?", "/planner", "{\"cartCount\":1}", java.util.List.of());
 
         assertTrue(prompt.contains("John Doe (ID: 240103000)"));
         assertTrue(prompt.contains("Major: Information Systems (Faculty: SITAM)"));
         assertTrue(prompt.contains("Career Goal / Track: Backend Software Engineer"));
-        assertTrue(prompt.contains("Cumulative GPA: 4.00 (Standing: Honor Standing)"));
+        assertTrue(prompt.contains("Cumulative GPA: 3.80 (Standing: Honor Standing)"));
         assertTrue(prompt.contains("Student's Active Page in App: /planner"));
+        assertTrue(prompt.contains("=== ACTIVE VIEW CONTEXT ==="));
+        assertTrue(prompt.contains("{\"cartCount\":1}"));
         assertTrue(prompt.contains("CSS105 (Fundamentals of Programming, 5 ECTS): Grade=A, Semester=Fall 2024"));
         assertTrue(prompt.contains("CSS215 (Introduction to Algorithms, 5 ECTS)"));
-        assertTrue(prompt.contains("INF202 (Database Management Systems 1, 5 ECTS)"));
+        assertTrue(prompt.contains("INF202 (Database Management Systems 1, 5 ECTS, difficulty 3/5)"));
+        assertTrue(prompt.contains("Average Cart Difficulty: 3.0 / 5.0"));
         assertTrue(prompt.contains("What courses should I take next?"));
     }
 }

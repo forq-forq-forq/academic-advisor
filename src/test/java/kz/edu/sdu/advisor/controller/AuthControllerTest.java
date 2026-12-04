@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -49,13 +50,13 @@ class AuthControllerTest {
     // submitted, then a session is created and the user is redirected to the /planner page.
     // ──────────────────────────────────────────────────────────────────────────
     @Test
-    @DisplayName("Scenario 1 (Pass): Valid Student ID and password → session created, redirects to /planner")
+    @DisplayName("Scenario 1 (Pass): Valid Student ID and password → session created, redirects to /dashboard")
     void loginWithValidCredentials_shouldRedirectToPlannerAndCreateSession() throws Exception {
         mockMvc.perform(post("/login")
                         .param("studentId", VALID_STUDENT_ID)
                         .param("password", VALID_PASSWORD))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/planner"))
+                .andExpect(redirectedUrl("/dashboard"))
                 .andExpect(request().sessionAttribute("authenticatedStudentId", VALID_STUDENT_ID))
                 .andExpect(request().sessionAttribute("authenticatedStudent", notNullValue()));
     }
@@ -157,14 +158,14 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("Already authenticated user navigating to /login → redirects to /planner")
+    @DisplayName("Already authenticated user navigating to /login → redirects to /dashboard")
     void alreadyAuthenticatedUser_shouldRedirectToPlanner() throws Exception {
         MockHttpSession session = new MockHttpSession();
         session.setAttribute("authenticatedStudentId", VALID_STUDENT_ID);
 
         mockMvc.perform(get("/login").session(session))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/planner"));
+                .andExpect(redirectedUrl("/dashboard"));
     }
 
     @Test
@@ -173,7 +174,7 @@ class AuthControllerTest {
         MockHttpSession session = new MockHttpSession();
         session.setAttribute("authenticatedStudentId", VALID_STUDENT_ID);
 
-        mockMvc.perform(get("/logout").session(session))
+        mockMvc.perform(post("/logout").session(session).with(csrf()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/login"));
 

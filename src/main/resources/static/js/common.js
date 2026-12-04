@@ -1,4 +1,4 @@
-/* Shared frontend helpers for SDU Academic Advisor (T-07) */
+/* Shared frontend helpers for SDU Academic Advisor */
 (function () {
     'use strict';
 
@@ -14,5 +14,15 @@
             }
         }
         return headers;
+    };
+
+    window.escapeHtml = function escapeHtml(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
     };
 })();

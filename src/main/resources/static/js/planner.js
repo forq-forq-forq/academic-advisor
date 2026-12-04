@@ -1,3 +1,4 @@
+/* Course Planner Workspace JS: Cart, Catalog Filters, Interactive Prerequisite DAG, Year-Grouped Roadmap, Drafts */
 const plannerStateEl = document.getElementById('planner-state');
 let maxCreditsLimit = plannerStateEl && plannerStateEl.dataset.maxCredits ? Number(plannerStateEl.dataset.maxCredits) : 40;
 let currentFormattedCodes = plannerStateEl ? (plannerStateEl.dataset.formattedCodes || '') : '';
@@ -7,14 +8,14 @@ const studentCompletedCodes = new Set(
         : []
 );
 
+let lastInspectedCourseDetail = null;
+
 function renderCart(cart) {
     maxCreditsLimit = cart.maxCredits;
 
-    // 1. Update running counter (AC 2)
     document.getElementById('current-credits').textContent = cart.totalCredits;
     document.getElementById('max-credits').textContent = cart.maxCredits;
 
-    // 2. Update workload badge & bar (AC 3)
     const badge = document.getElementById('workload-badge');
     badge.textContent = cart.workloadState;
     badge.className = 'workload-badge state-' + cart.workloadState.toLowerCase();
@@ -24,7 +25,6 @@ function renderCart(cart) {
     bar.style.width = pct + '%';
     bar.className = 'progress-bar bar-' + cart.workloadColor;
 
-    // 3. Update copy codes & enroll button (US-13 + Enrollment)
     currentFormattedCodes = cart.formattedCodes !== undefined && cart.formattedCodes !== null
         ? cart.formattedCodes
         : (cart.items ? cart.items.map(i => i.code).join(', ') : '');
@@ -38,7 +38,6 @@ function renderCart(cart) {
         enrollBtn.disabled = cart.empty || !cart.items || cart.items.length === 0;
     }
 
-    // 4. Update credit limit warning (US-14)
     const limitWarningBox = document.getElementById('credit-limit-warning');
     const limitWarningMsg = document.getElementById('credit-limit-warning-msg');
     const creditCounter = document.getElementById('credit-counter');
@@ -56,8 +55,7 @@ function renderCart(cart) {
         if (creditCounter) creditCounter.classList.remove('limit-exceeded');
     }
 
-    // 5. Update catalog prerequisite badges and In Cart state dynamically (US-12 fix)
-    const inCartCodes = new Set(cart.items ? cart.items.map(i => i.code) : []);
+    // Update catalog In Cart state & strict prerequisite badges (completed-only)
     const inCartIds = new Set(cart.items ? cart.items.map(i => String(i.courseId)) : []);
     document.querySelectorAll('.catalog-item').forEach(item => {
         const itemCourseId = item.getAttribute('data-course-id');
@@ -70,51 +68,13 @@ function renderCart(cart) {
                 if (existingBtn) {
                     existingBtn.outerHTML = '<span class="badge-in-cart">In Cart</span>';
                 }
-            } else {
-                if (existingCartBadge) {
-                    existingCartBadge.outerHTML = `<button type="button" class="btn-add" data-course-id="${itemCourseId}" onclick="addCourse(${itemCourseId})">+ Add</button>`;
-                }
-            }
-        }
-
-        const hasPrereqs = item.getAttribute('data-has-prereqs') === 'true';
-        if (!hasPrereqs) return;
-
-        const prereqCodesStr = item.getAttribute('data-prereqs') || '';
-        const prereqCodes = prereqCodesStr ? prereqCodesStr.split(',').map(s => s.trim()).filter(Boolean) : [];
-        if (prereqCodes.length === 0) return;
-
-        const missing = prereqCodes.filter(c => !studentCompletedCodes.has(c) && !inCartCodes.has(c));
-        const badgeMet = item.querySelector('.badge-prereq-met');
-        const badgeMissing = item.querySelector('.badge-prereq-missing');
-        const missingDetail = item.querySelector('.missing-detail');
-
-        if (missing.length === 0) {
-            item.setAttribute('data-prereqs-met', 'true');
-            if (badgeMissing) {
-                badgeMissing.className = 'badge-prereq-met';
-                badgeMissing.textContent = 'Prereqs Met ✓';
-                badgeMissing.title = 'Prerequisites satisfied: ' + prereqCodes.join(', ');
-            }
-            if (missingDetail) {
-                missingDetail.style.display = 'none';
-            }
-        } else {
-            item.setAttribute('data-prereqs-met', 'false');
-            if (badgeMet) {
-                badgeMet.className = 'badge-prereq-missing';
-                badgeMet.textContent = 'Missing Prereq ⚠️';
-                badgeMet.title = 'Missing prerequisite: ' + missing.join(', ');
-            }
-            if (missingDetail) {
-                missingDetail.style.display = 'inline';
-                missingDetail.textContent = '(Missing: ' + missing.join(', ') + ')';
+            } else if (existingCartBadge) {
+                existingCartBadge.outerHTML = `<button type="button" class="btn-add" data-course-id="${itemCourseId}" onclick="addCourse(${itemCourseId})">+ Add</button>`;
             }
         }
     });
     filterCatalog();
 
-    // 6. Update cart items list / placeholder (AC 1 & AC 5)
     const placeholder = document.getElementById('cart-placeholder');
     const list = document.getElementById('cart-items-list');
 
@@ -131,14 +91,13 @@ function renderCart(cart) {
             const li = document.createElement('li');
             li.className = 'cart-item';
             li.id = 'cart-item-' + item.courseId;
-
             const creditsText = (item.credits !== null && item.credits !== undefined ? item.credits : 0) + ' ECTS';
 
             li.innerHTML = `
                 <div class="item-info">
                     <div class="item-code-credits">
-                        <span class="course-code">${escapeHtml(item.code)}</span>
-                        <span class="credit-tag">${creditsText}</span>
+                        <span class="course-code mono">${escapeHtml(item.code)}</span>
+                        <span class="credit-tag tabular-nums">${creditsText}</span>
                     </div>
                     <span class="course-name">${escapeHtml(item.name)}</span>
                 </div>
@@ -165,13 +124,14 @@ function copyCartCodes() {
     const onSuccess = () => {
         if (btn) {
             const originalHtml = btn.innerHTML;
-            btn.innerHTML = '✓ Copied!';
+            btn.innerHTML = 'Copied ✓';
             btn.classList.add('copied');
             setTimeout(() => {
                 btn.innerHTML = originalHtml;
                 btn.classList.remove('copied');
             }, 2000);
         }
+        if (window.showToast) window.showToast('Course codes copied to clipboard.', 'success');
     };
 
     if (navigator.clipboard && window.isSecureContext) {
@@ -188,7 +148,6 @@ function fallbackCopy(text, callback) {
     textarea.value = text;
     textarea.style.position = 'fixed';
     textarea.style.left = '-999999px';
-    textarea.style.top = '-999999px';
     document.body.appendChild(textarea);
     textarea.focus();
     textarea.select();
@@ -196,7 +155,6 @@ function fallbackCopy(text, callback) {
         document.execCommand('copy');
         if (callback) callback();
     } catch (err) {
-        console.error('Fallback copy failed', err);
         showAlert('Could not copy automatically. Course codes: ' + text);
     } finally {
         document.body.removeChild(textarea);
@@ -215,90 +173,61 @@ function showAlert(msg) {
 
 function hideAlert() {
     const alertBox = document.getElementById('planner-alert');
-    if (alertBox) {
-        alertBox.style.display = 'none';
-    }
+    if (alertBox) alertBox.style.display = 'none';
 }
 
 function addCourse(courseId) {
     hideAlert();
     fetch('/planner/cart/add?courseId=' + encodeURIComponent(courseId), {
         method: 'POST',
-        headers: window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {}
+        headers: Object.assign({ 'Accept': 'application/json' }, window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {})
     })
-    .then(async res => {
-        if (res.status === 401) {
-            window.location.href = '/login';
-            return null;
-        }
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-            const errorMsg = data.error || 'Failed to add course';
-            showAlert(errorMsg);
-            return null;
-        }
-        return data;
-    })
-    .then(cart => {
-        if (cart) {
-            renderCart(cart);
-            // Update catalog item UI
-            const catalogItem = document.getElementById('catalog-item-' + courseId);
-            if (catalogItem) {
-                const btn = catalogItem.querySelector('.btn-add');
-                if (btn) {
-                    btn.outerHTML = '<span class="badge-in-cart">In Cart</span>';
-                }
+        .then(async res => {
+            if (res.status === 401) {
+                window.location.href = '/login';
+                return null;
             }
-        }
-    })
-    .catch(err => {
-        console.error(err);
-        showAlert('An unexpected error occurred while adding the course.');
-    });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                showAlert(data.error || 'Failed to add course.');
+                return null;
+            }
+            return data;
+        })
+        .then(cart => {
+            if (cart) {
+                renderCart(cart);
+                if (window.showToast) window.showToast('Course added to cart.', 'success');
+            }
+        })
+        .catch(() => showAlert('An unexpected error occurred while adding the course.'));
 }
 
 function removeCourse(courseId) {
     hideAlert();
     fetch('/planner/cart/remove?courseId=' + encodeURIComponent(courseId), {
         method: 'POST',
-        headers: window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {}
+        headers: Object.assign({ 'Accept': 'application/json' }, window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {})
     })
-    .then(async res => {
-        if (res.status === 401) {
-            window.location.href = '/login';
-            return null;
-        }
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-            const errorMsg = data.error || 'Failed to remove course';
-            showAlert(errorMsg);
-            return null;
-        }
-        return data;
-    })
-    .then(cart => {
-        if (cart) {
-            renderCart(cart);
-            // If catalog item had "In Cart", restore the button (unless completed)
-            const catalogItem = document.getElementById('catalog-item-' + courseId);
-            if (catalogItem) {
-                const isCompleted = catalogItem.getAttribute('data-completed') === 'true';
-                const badge = catalogItem.querySelector('.badge-in-cart');
-                if (badge) {
-                    if (isCompleted) {
-                        badge.remove();
-                    } else {
-                        badge.outerHTML = `<button type="button" class="btn-add" data-course-id="${courseId}" onclick="addCourse(${courseId})">+ Add</button>`;
-                    }
-                }
+        .then(async res => {
+            if (res.status === 401) {
+                window.location.href = '/login';
+                return null;
             }
-        }
-    })
-    .catch(err => {
-        console.error(err);
-        showAlert('An unexpected error occurred while removing the course.');
-    });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                showAlert(data.error || 'Failed to remove course.');
+                return null;
+            }
+            return data;
+        })
+        .then(cart => {
+            if (cart) {
+                renderCart(cart);
+                if (window.showToast) window.showToast('Course removed from cart.', 'info');
+            }
+        })
+        .catch(() => showAlert('An unexpected error occurred while removing the course.'));
 }
 
 function renderEnrolledCourses(enrolledCourses, enrolledCredits) {
@@ -312,12 +241,8 @@ function renderEnrolledCourses(enrolledCourses, enrolledCredits) {
         ? enrolledCredits
         : courses.reduce((sum, c) => sum + (c.credits || 0), 0);
 
-    if (creditsPill) {
-        creditsPill.textContent = totalCr + ' ECTS';
-    }
-    if (returnBtn) {
-        returnBtn.style.display = courses.length > 0 ? 'inline-block' : 'none';
-    }
+    if (creditsPill) creditsPill.textContent = totalCr + ' ECTS';
+    if (returnBtn) returnBtn.style.display = courses.length > 0 ? 'inline-flex' : 'none';
 
     if (courses.length === 0) {
         if (emptyEl) emptyEl.style.display = 'block';
@@ -338,9 +263,9 @@ function renderEnrolledCourses(enrolledCourses, enrolledCredits) {
                 li.innerHTML = `
                     <div class="item-info">
                         <div class="item-code-credits">
-                            <span class="course-code">${escapeHtml(c.code)}</span>
-                            <span class="credit-tag">${escapeHtml(crText)}</span>
-                            <span class="badge-enrolled">Принят ✓</span>
+                            <span class="course-code mono">${escapeHtml(c.code)}</span>
+                            <span class="credit-tag tabular-nums">${escapeHtml(crText)}</span>
+                            <span class="badge-enrolled">Enrolled</span>
                         </div>
                         <span class="course-name">${escapeHtml(c.name)}</span>
                     </div>
@@ -348,7 +273,7 @@ function renderEnrolledCourses(enrolledCourses, enrolledCredits) {
                             class="btn-cancel-enrolled"
                             data-course-id="${c.id}"
                             onclick="cancelEnrolledCourse(${c.id})"
-                            title="Отменить принятый курс">↩️ Отменить</button>
+                            title="Drop enrolled course">Drop</button>
                 `;
                 listEl.appendChild(li);
             });
@@ -363,11 +288,11 @@ function renderEnrolledCourses(enrolledCourses, enrolledCredits) {
         item.setAttribute('data-enrolled', isEnrolled ? 'true' : 'false');
 
         const headerRow = item.querySelector('.item-code-credits');
-        let enrolledBadge = headerRow ? headerRow.querySelector('.badge-enrolled') : null;
+        const enrolledBadge = headerRow ? headerRow.querySelector('.badge-enrolled') : null;
         if (isEnrolled && !enrolledBadge && headerRow) {
             const span = document.createElement('span');
             span.className = 'badge-enrolled';
-            span.textContent = 'Enrolled 📚';
+            span.textContent = 'Enrolled';
             headerRow.appendChild(span);
         } else if (!isEnrolled && enrolledBadge) {
             enrolledBadge.remove();
@@ -388,8 +313,8 @@ function renderEnrolledCourses(enrolledCourses, enrolledCredits) {
                 btn.className = 'btn-cancel-enrolled';
                 btn.setAttribute('data-course-id', itemCourseId);
                 btn.setAttribute('onclick', `cancelEnrolledCourse(${itemCourseId})`);
-                btn.title = 'Отменить принятый курс';
-                btn.textContent = '↩️ Отменить';
+                btn.title = 'Drop enrolled course';
+                btn.textContent = 'Drop';
                 actionsBox.appendChild(btn);
             }
         } else if (cancelBtn) {
@@ -404,7 +329,10 @@ function renderEnrolledCourses(enrolledCourses, enrolledCredits) {
 
 function enrollCart() {
     hideAlert();
-    fetch('/planner/cart/enroll', { method: 'POST', headers: window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {} })
+    fetch('/planner/cart/enroll', {
+        method: 'POST',
+        headers: Object.assign({ 'Accept': 'application/json' }, window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {})
+    })
         .then(async res => {
             if (res.status === 401) {
                 window.location.href = '/login';
@@ -420,73 +348,95 @@ function enrollCart() {
         .then(data => {
             if (data) {
                 renderEnrolledCourses(data.enrolledCourses, data.enrolledCredits);
-                if (data.cart) {
-                    renderCart(data.cart);
-                }
+                if (data.cart) renderCart(data.cart);
+                if (window.showToast) window.showToast('Enrollment confirmed!', 'success');
             }
         })
-        .catch(err => {
-            console.error(err);
-            showAlert('An unexpected error occurred while confirming courses.');
-        });
+        .catch(() => showAlert('An unexpected error occurred while confirming courses.'));
 }
 
 function cancelEnrolledCourse(courseId) {
-    hideAlert();
-    fetch('/planner/enrolled/cancel?courseId=' + encodeURIComponent(courseId), { method: 'POST', headers: window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {} })
-        .then(async res => {
-            if (res.status === 401) {
-                window.location.href = '/login';
-                return null;
-            }
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) {
-                showAlert(data.error || 'Failed to cancel enrolled course.');
-                return null;
-            }
-            return data;
+    const doCancel = () => {
+        hideAlert();
+        fetch('/planner/enrolled/cancel?courseId=' + encodeURIComponent(courseId), {
+            method: 'POST',
+            headers: Object.assign({ 'Accept': 'application/json' }, window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {})
         })
-        .then(data => {
-            if (data) {
-                renderEnrolledCourses(data.enrolledCourses, data.enrolledCredits);
-                if (data.cart) {
-                    renderCart(data.cart);
+            .then(async res => {
+                if (res.status === 401) {
+                    window.location.href = '/login';
+                    return null;
                 }
-            }
-        })
-        .catch(err => {
-            console.error(err);
-            showAlert('An unexpected error occurred while cancelling the course.');
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    showAlert(data.error || 'Failed to drop enrolled course.');
+                    return null;
+                }
+                return data;
+            })
+            .then(data => {
+                if (data) {
+                    renderEnrolledCourses(data.enrolledCourses, data.enrolledCredits);
+                    if (data.cart) renderCart(data.cart);
+                    if (window.showToast) window.showToast('Enrolled course dropped.', 'info');
+                }
+            })
+            .catch(() => showAlert('An unexpected error occurred while dropping the course.'));
+    };
+
+    if (typeof window.confirmAction === 'function') {
+        window.confirmAction({
+            title: 'Drop Enrolled Course',
+            message: 'Are you sure you want to drop this course from your currently enrolled courses?',
+            confirmLabel: 'Drop Course',
+            danger: true,
+            onConfirm: doCancel
         });
+    } else {
+        doCancel();
+    }
 }
 
 function returnEnrolledToCart() {
-    hideAlert();
-    fetch('/planner/enrolled/return-to-cart', { method: 'POST', headers: window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {} })
-        .then(async res => {
-            if (res.status === 401) {
-                window.location.href = '/login';
-                return null;
-            }
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) {
-                showAlert(data.error || 'Failed to return enrolled courses to cart.');
-                return null;
-            }
-            return data;
+    const doReturn = () => {
+        hideAlert();
+        fetch('/planner/enrolled/return-to-cart', {
+            method: 'POST',
+            headers: Object.assign({ 'Accept': 'application/json' }, window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {})
         })
-        .then(data => {
-            if (data) {
-                renderEnrolledCourses(data.enrolledCourses, data.enrolledCredits);
-                if (data.cart) {
-                    renderCart(data.cart);
+            .then(async res => {
+                if (res.status === 401) {
+                    window.location.href = '/login';
+                    return null;
                 }
-            }
-        })
-        .catch(err => {
-            console.error(err);
-            showAlert('An unexpected error occurred while returning courses to cart.');
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    showAlert(data.error || 'Failed to return enrolled courses to cart.');
+                    return null;
+                }
+                return data;
+            })
+            .then(data => {
+                if (data) {
+                    renderEnrolledCourses(data.enrolledCourses, data.enrolledCredits);
+                    if (data.cart) renderCart(data.cart);
+                    if (window.showToast) window.showToast('Enrolled courses moved back to your cart.', 'info');
+                }
+            })
+            .catch(() => showAlert('An unexpected error occurred while returning courses to cart.'));
+    };
+
+    if (typeof window.confirmAction === 'function') {
+        window.confirmAction({
+            title: 'Edit Enrolled Selection',
+            message: 'Move all currently enrolled courses back to your Semester Cart for editing?',
+            confirmLabel: 'Move to Cart',
+            danger: false,
+            onConfirm: doReturn
         });
+    } else {
+        doReturn();
+    }
 }
 
 let activeCatalogFilter = 'ALL';
@@ -503,13 +453,11 @@ function toggleCatalogDrawer(forceOpen) {
 
     drawer.classList.toggle('open', shouldOpen);
     drawer.classList.toggle('collapsed', !shouldOpen);
-    if (main) {
-        main.classList.toggle('drawer-collapsed', !shouldOpen);
-    }
+    if (main) main.classList.toggle('drawer-collapsed', !shouldOpen);
     if (toggleBtn) {
         toggleBtn.setAttribute('aria-expanded', String(shouldOpen));
         toggleBtn.classList.toggle('active', shouldOpen);
-        toggleBtn.textContent = shouldOpen ? '≡ Hide Catalog' : '≡ Open Catalog';
+        toggleBtn.textContent = shouldOpen ? 'Hide Catalog' : 'Open Catalog';
     }
     if (shouldOpen) {
         const searchInput = document.getElementById('catalog-search');
@@ -551,17 +499,10 @@ function setCatalogFilter(filter, btn) {
         return;
     }
     activeCatalogFilter = filter;
-    document.querySelectorAll('.filter-chip').forEach(c => {
-        if (c.getAttribute('data-filter') !== 'UNCOMPLETED') {
-            c.classList.remove('active');
-        }
+    document.querySelectorAll('.catalog-filters .filter-chip').forEach(c => {
+        if (c.getAttribute('data-filter') !== 'UNCOMPLETED') c.classList.remove('active');
     });
     if (btn) btn.classList.add('active');
-    const hideBtn = document.getElementById('btn-hide-completed');
-    if (hideBtn) {
-        hideBtn.classList.toggle('active', hideCompletedCourses);
-        hideBtn.setAttribute('aria-pressed', String(hideCompletedCourses));
-    }
     filterCatalog();
 }
 
@@ -577,9 +518,7 @@ function filterCatalog() {
     const selectedDifficulty = difficultySelect ? difficultySelect.value : 'ALL';
     const hideCompleted = hideCompletedCourses || activeCatalogFilter === 'UNCOMPLETED';
 
-    if (clearBtn) {
-        clearBtn.style.display = query ? 'inline-flex' : 'none';
-    }
+    if (clearBtn) clearBtn.style.display = query ? 'inline-flex' : 'none';
 
     let visibleCount = 0;
     document.querySelectorAll('.catalog-item').forEach(item => {
@@ -599,15 +538,11 @@ function filterCatalog() {
 
         const matchesQuery = !query || code.includes(query) || name.includes(query);
         let matchesFilter = true;
-        if (activeCatalogFilter === 'READY') {
-            matchesFilter = prereqsMet && !completed;
-        } else if (activeCatalogFilter === 'CORE') {
-            matchesFilter = category === 'CORE';
-        } else if (activeCatalogFilter === 'ELECTIVE') {
-            matchesFilter = category === 'ELECTIVE';
-        } else if (activeCatalogFilter === 'GENERAL') {
-            matchesFilter = category === 'GENERAL';
-        }
+        if (activeCatalogFilter === 'READY') matchesFilter = prereqsMet && !completed;
+        else if (activeCatalogFilter === 'CORE') matchesFilter = category === 'CORE';
+        else if (activeCatalogFilter === 'ELECTIVE') matchesFilter = category === 'ELECTIVE';
+        else if (activeCatalogFilter === 'GENERAL') matchesFilter = category === 'GENERAL';
+
         const matchesCompletedVisibility = !hideCompleted || !completed;
         const matchesSeason = selectedSeason === 'ALL' || season === 'BOTH' || season === selectedSeason;
         const matchesDifficulty = selectedDifficulty === 'ALL' || difficulty === selectedDifficulty;
@@ -619,22 +554,8 @@ function filterCatalog() {
         if (isVisible) visibleCount++;
     });
 
-    if (countEl) {
-        countEl.textContent = visibleCount + (visibleCount === 1 ? ' course' : ' courses');
-    }
-    if (emptyState) {
-        emptyState.style.display = visibleCount === 0 ? 'block' : 'none';
-    }
-}
-
-function escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
+    if (countEl) countEl.textContent = visibleCount + (visibleCount === 1 ? ' course' : ' courses');
+    if (emptyState) emptyState.style.display = visibleCount === 0 ? 'block' : 'none';
 }
 
 function openCourseDetailModal(courseId) {
@@ -658,12 +579,11 @@ function openCourseDetailModal(courseId) {
         })
         .then(detail => {
             if (!detail) return;
+            lastInspectedCourseDetail = detail;
             renderCourseDetailModal(detail);
             modal.style.display = 'flex';
         })
-        .catch(() => {
-            showAlert('Unable to load course details right now.');
-        });
+        .catch(() => showAlert('Unable to load course details right now.'));
 }
 
 function renderCourseDetailModal(detail) {
@@ -688,12 +608,14 @@ function renderCourseDetailModal(detail) {
 
     const statusEl = document.getElementById('detail-course-status');
     if (statusEl) {
-        if (detail.completed) statusEl.textContent = 'Completed ✓';
-        else if (detail.enrolled) statusEl.textContent = 'Currently Enrolled 📚';
-        else if (detail.inCart) statusEl.textContent = 'In Semester Cart 🛒';
-        else if (detail.prerequisitesMet) statusEl.textContent = 'Prerequisites Satisfied ✅';
+        if (detail.completed) statusEl.textContent = 'Completed';
+        else if (detail.enrolled) statusEl.textContent = 'Currently Enrolled';
+        else if (detail.inCart) statusEl.textContent = 'In Semester Cart';
+        else if (detail.prerequisitesMet) statusEl.textContent = 'Prerequisites Satisfied';
         else statusEl.textContent = 'Missing: ' + (detail.missingSummary || 'Prerequisites');
     }
+
+    renderPrerequisiteGraph(detail);
 
     const prereqChainEl = document.getElementById('detail-prereq-chain');
     if (prereqChainEl) {
@@ -742,25 +664,126 @@ function renderCourseDetailModal(detail) {
     }
 }
 
+function renderPrerequisiteGraph(detail) {
+    const host = document.getElementById('detail-prereq-graph');
+    if (!host) return;
+    const nodes = Array.isArray(detail.graphNodes) ? detail.graphNodes : [];
+    const edges = Array.isArray(detail.graphEdges) ? detail.graphEdges : [];
+
+    if (nodes.length <= 1 && edges.length === 0) {
+        host.innerHTML = '<span class="detail-empty-chain">Standalone course — no prerequisite or downstream links.</span>';
+        return;
+    }
+
+    const layersMap = new Map();
+    nodes.forEach(n => {
+        const l = Number(n.layer || 0);
+        if (!layersMap.has(l)) layersMap.set(l, []);
+        layersMap.get(l).push(n);
+    });
+
+    const sortedLayers = Array.from(layersMap.keys()).sort((a, b) => a - b);
+    const colWidth = 148;
+    const nodeW = 114;
+    const nodeH = 44;
+    const padX = 16;
+    const padY = 18;
+    const rowGap = 58;
+
+    const maxRows = Math.max(...sortedLayers.map(l => layersMap.get(l).length), 1);
+    const svgW = Math.max(360, sortedLayers.length * colWidth + padX * 2);
+    const svgH = Math.max(100, maxRows * rowGap + padY * 2);
+
+    const posByCode = new Map();
+    sortedLayers.forEach((layerKey, colIdx) => {
+        const group = layersMap.get(layerKey);
+        const totalGroupH = group.length * nodeH + (group.length - 1) * 14;
+        const startY = (svgH - totalGroupH) / 2;
+        const x = padX + colIdx * colWidth;
+        group.forEach((node, rowIdx) => {
+            const y = startY + rowIdx * (nodeH + 14);
+            posByCode.set(node.code, { x, y, node });
+        });
+    });
+
+    const statusColors = {
+        COMPLETED: { fill: 'var(--success-soft)', stroke: 'var(--success)', text: 'var(--success)' },
+        ENROLLED: { fill: 'var(--brand-soft)', stroke: 'var(--brand)', text: 'var(--brand)' },
+        IN_CART: { fill: 'var(--ai-soft)', stroke: '#6366F1', text: 'var(--ai-text)' },
+        ELIGIBLE: { fill: 'var(--bg-surface)', stroke: 'var(--border-strong)', text: 'var(--text-primary)' },
+        LOCKED: { fill: 'var(--danger-soft)', stroke: 'var(--danger)', text: 'var(--danger)' }
+    };
+
+    let svg = `<svg class="dag-svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}" role="img" aria-label="Course prerequisite graph">
+        <defs>
+            <marker id="dag-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--text-muted)"/>
+            </marker>
+        </defs>`;
+
+    edges.forEach(edge => {
+        const from = posByCode.get(edge.fromCode);
+        const to = posByCode.get(edge.toCode);
+        if (!from || !to) return;
+        const x1 = from.x + nodeW;
+        const y1 = from.y + nodeH / 2;
+        const x2 = to.x - 2;
+        const y2 = to.y + nodeH / 2;
+        const cx = (x1 + x2) / 2;
+        svg += `<path d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" fill="none" stroke="var(--text-muted)" stroke-width="1.5" marker-end="url(#dag-arrow)" opacity="0.75"/>`;
+    });
+
+    posByCode.forEach(({ x, y, node }) => {
+        const isCurrent = node.code === detail.code;
+        const palette = statusColors[node.status] || statusColors.ELIGIBLE;
+        const fill = isCurrent ? 'var(--brand)' : palette.fill;
+        const stroke = isCurrent ? 'var(--brand)' : palette.stroke;
+        const codeText = isCurrent ? 'var(--brand-contrast)' : palette.text;
+        const subText = isCurrent ? 'var(--brand-contrast)' : 'var(--text-muted)';
+
+        svg += `<g class="dag-node-group" data-node-course-id="${node.courseId}" tabindex="0">
+            <title>${escapeHtml(node.code + ' — ' + node.name + ' (' + node.status + ')')}</title>
+            <rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="${isCurrent ? 2 : 1.4}"/>
+            <text x="${x + nodeW / 2}" y="${y + 18}" text-anchor="middle" fill="${codeText}" font-family="var(--font-mono)" font-size="11.5" font-weight="700">${escapeHtml(node.code)}</text>
+            <text x="${x + nodeW / 2}" y="${y + 33}" text-anchor="middle" fill="${subText}" font-size="9.5">${node.credits} ECTS · ${escapeHtml(node.status)}</text>
+        </g>`;
+    });
+
+    svg += '</svg>';
+    host.innerHTML = svg;
+
+    host.querySelectorAll('.dag-node-group').forEach(group => {
+        group.addEventListener('click', () => {
+            const cid = group.getAttribute('data-node-course-id');
+            if (cid && String(cid) !== String(detail.id)) {
+                openCourseDetailModal(cid);
+            }
+        });
+    });
+}
+
 function closeCourseDetailModal() {
     const modal = document.getElementById('course-detail-modal');
-    if (modal) {
-        modal.style.display = 'none';
-    }
+    if (modal) modal.style.display = 'none';
 }
 
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
         closeCourseDetailModal();
+    } else if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+        const search = document.getElementById('catalog-search');
+        if (search) {
+            e.preventDefault();
+            toggleCatalogDrawer(true);
+            search.focus();
+        }
     }
 });
 
 const courseDetailBackdrop = document.getElementById('course-detail-modal');
 if (courseDetailBackdrop) {
     courseDetailBackdrop.addEventListener('click', (e) => {
-        if (e.target === courseDetailBackdrop) {
-            closeCourseDetailModal();
-        }
+        if (e.target === courseDetailBackdrop) closeCourseDetailModal();
     });
 }
 
@@ -787,6 +810,10 @@ let draggedRoadmapCourseId = null;
 
 function handleRoadmapDragStart(event) {
     const card = event.currentTarget;
+    if (card && card.getAttribute('data-status') === 'COMPLETED') {
+        event.preventDefault();
+        return;
+    }
     draggedRoadmapCourseId = card ? card.getAttribute('data-course-id') : null;
     if (event.dataTransfer && draggedRoadmapCourseId) {
         event.dataTransfer.setData('text/plain', draggedRoadmapCourseId);
@@ -796,9 +823,7 @@ function handleRoadmapDragStart(event) {
 
 function handleRoadmapDragOver(event) {
     event.preventDefault();
-    if (event.dataTransfer) {
-        event.dataTransfer.dropEffect = 'move';
-    }
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
     event.currentTarget.classList.add('drag-over');
 }
 
@@ -837,9 +862,7 @@ function moveRoadmapCourse(courseId, targetSemester) {
             return data;
         })
         .then(board => {
-            if (board) {
-                renderRoadmapBoard(board);
-            }
+            if (board) renderRoadmapBoard(board);
         })
         .catch(() => showAlert('Unable to update roadmap placement.'));
 }
@@ -863,9 +886,7 @@ function removeRoadmapCourse(courseId) {
             return data;
         })
         .then(board => {
-            if (board) {
-                renderRoadmapBoard(board);
-            }
+            if (board) renderRoadmapBoard(board);
         })
         .catch(() => showAlert('Unable to remove course from roadmap.'));
 }
@@ -893,9 +914,73 @@ function applyRoadmapPacing() {
         .then(board => {
             if (board) {
                 renderRoadmapBoard(board);
+                if (window.showToast) window.showToast('Roadmap updated for ' + strategy + ' pacing.', 'success');
             }
         })
         .catch(() => showAlert('Unable to rearrange roadmap right now.'));
+}
+
+function renderSemesterColHtml(sem) {
+    const cardsHtml = Array.isArray(sem.courses) && sem.courses.length > 0
+        ? sem.courses.map(card => {
+            const isCompleted = card.status === 'COMPLETED';
+            const violationHtml = card.prerequisiteViolation
+                ? `<div class="badge-roadmap-violation">Missing/out-of-order prereq: ${escapeHtml((card.violatedPrerequisites || []).join(', '))}</div>`
+                : '';
+            const seasonWarningHtml = card.seasonMismatch
+                ? `<div class="badge-season-conflict">${escapeHtml(card.seasonWarning || 'Season mismatch')}</div>`
+                : '';
+            const seasonLabel = card.season === 'FALL' ? 'Fall Only' : (card.season === 'SPRING' ? 'Spring Only' : 'Fall/Spring');
+            const moveControlsHtml = !isCompleted
+                ? `<div class="roadmap-card-move-controls">
+                       <select class="roadmap-move-select" aria-label="Move course to semester" data-course-id="${card.courseId}" onchange="moveRoadmapCourse(this.getAttribute('data-course-id'), this.value)">
+                           ${[1, 2, 3, 4, 5, 6, 7, 8].map(s => `<option value="${s}" ${s === sem.semester ? 'selected' : ''}>Sem ${s}</option>`).join('')}
+                       </select>
+                       <button type="button" class="btn-roadmap-remove" title="Remove from roadmap" data-course-id="${card.courseId}" onclick="removeRoadmapCourse(this.getAttribute('data-course-id'))">×</button>
+                   </div>`
+                : '<span class="locked-label" title="Completed courses are locked">Locked</span>';
+            const cardClasses = 'roadmap-course-card'
+                + (card.prerequisiteViolation ? ' card-prereq-violation' : '')
+                + (card.seasonMismatch ? ' card-season-mismatch' : '')
+                + (isCompleted ? ' card-locked-completed' : '');
+            return `
+                <div class="${cardClasses}" id="roadmap-card-${card.courseId}" data-course-id="${card.courseId}" data-semester="${sem.semester}" data-season-mismatch="${Boolean(card.seasonMismatch)}" data-status="${escapeHtml(card.status)}" draggable="${!isCompleted}" ondragstart="handleRoadmapDragStart(event)">
+                    <div class="roadmap-card-top">
+                        <span class="course-code mono">${escapeHtml(card.code)}</span>
+                        <span class="credit-tag tabular-nums">${card.credits} ECTS</span>
+                    </div>
+                    <div class="roadmap-card-name">${escapeHtml(card.name)}</div>
+                    <div class="roadmap-card-badges">
+                        <span class="badge-type">${escapeHtml(card.category || card.courseType)}</span>
+                        <span class="badge-season">${seasonLabel}</span>
+                        <span class="roadmap-status-badge status-${escapeHtml((card.status || 'planned').toLowerCase())}">${escapeHtml(card.status)}</span>
+                    </div>
+                    ${violationHtml}
+                    ${seasonWarningHtml}
+                    <div class="roadmap-card-actions">
+                        <button type="button" class="btn-course-details" data-course-id="${card.courseId}" onclick="openCourseDetailModal(${card.courseId})">Details</button>
+                        ${moveControlsHtml}
+                    </div>
+                </div>
+            `;
+        }).join('')
+        : '<div class="roadmap-empty-slot">Drop a course here</div>';
+
+    const stateClass = 'state-' + (sem.workloadState || 'light').toLowerCase();
+    const overloadBadge = sem.overloaded ? '<span class="badge-overload-warning">Overload (&gt;30 ECTS)</span>' : '';
+    return `
+        <div class="roadmap-semester-col ${sem.overloaded ? 'semester-overloaded' : ''}" id="roadmap-semester-${sem.semester}" data-semester="${sem.semester}" data-season="${sem.season || 'FALL'}" ondragover="handleRoadmapDragOver(event)" ondragleave="handleRoadmapDragLeave(event)" ondrop="handleRoadmapDrop(event)">
+            <div class="roadmap-semester-header">
+                <div>
+                    <h3 class="roadmap-sem-title">${escapeHtml(sem.title)}</h3>
+                    <span class="roadmap-sem-load ${stateClass}">${escapeHtml(sem.workloadState)}</span>
+                    ${overloadBadge}
+                </div>
+                <span class="roadmap-sem-credits tabular-nums">${sem.totalCredits} ECTS</span>
+            </div>
+            <div class="roadmap-semester-cards">${cardsHtml}</div>
+        </div>
+    `;
 }
 
 function renderRoadmapBoard(board) {
@@ -906,107 +991,54 @@ function renderRoadmapBoard(board) {
     if (totalCoursesEl) totalCoursesEl.textContent = board.totalCourses;
 
     const pacingSummaryEl = document.getElementById('roadmap-pacing-summary');
-    if (pacingSummaryEl && board.pacingSummary) {
-        pacingSummaryEl.textContent = board.pacingSummary;
-    }
+    if (pacingSummaryEl && board.pacingSummary) pacingSummaryEl.textContent = board.pacingSummary;
     const pacingSelect = document.getElementById('pacing-strategy-select');
-    if (pacingSelect && board.activePacingStrategy) {
-        pacingSelect.value = board.activePacingStrategy;
-    }
+    if (pacingSelect && board.activePacingStrategy) pacingSelect.value = board.activePacingStrategy;
 
     const prereqConflictEl = document.getElementById('roadmap-prereq-conflicts');
     if (prereqConflictEl) {
         const count = board.prerequisiteConflictCount || 0;
         prereqConflictEl.className = 'validation-pill ' + (count > 0 ? 'pill-danger' : 'pill-ok');
-        prereqConflictEl.textContent = count > 0 ? (`⚠️ ${count} Prereq Conflict(s)`) : '✓ Prereqs Valid';
+        prereqConflictEl.textContent = count > 0 ? (`${count} Prereq Conflict(s)`) : '✓ Prereqs Valid';
     }
 
     const overloadEl = document.getElementById('roadmap-overload-count');
     if (overloadEl) {
         const ov = board.overloadedSemesterCount || 0;
         overloadEl.className = 'validation-pill ' + (ov > 0 ? 'pill-warn' : 'pill-ok');
-        overloadEl.textContent = ov > 0 ? (`⚠️ ${ov} Overloaded Semester(s)`) : '✓ Load ≤ 30 ECTS';
+        overloadEl.textContent = ov > 0 ? (`${ov} Overloaded Semester(s)`) : '✓ Load ≤ 30 ECTS';
     }
 
     const seasonConflictEl = document.getElementById('roadmap-season-conflicts');
     if (seasonConflictEl) {
         const sc = board.seasonConflictCount || 0;
         seasonConflictEl.className = 'validation-pill ' + (sc > 0 ? 'pill-warn' : 'pill-ok');
-        seasonConflictEl.textContent = sc > 0 ? (`⚠️ ${sc} Season Mismatch(es)`) : '✓ Seasons Compatible';
+        seasonConflictEl.textContent = sc > 0 ? (`${sc} Season Mismatch(es)`) : '✓ Seasons Compatible';
     }
 
     const grid = document.getElementById('roadmap-grid');
     if (!grid) return;
 
-    grid.innerHTML = '';
-    board.semesters.forEach(sem => {
-        const col = document.createElement('div');
-        col.className = 'roadmap-semester-col' + (sem.overloaded ? ' semester-overloaded' : '');
-        col.id = 'roadmap-semester-' + sem.semester;
-        col.setAttribute('data-semester', String(sem.semester));
-        col.setAttribute('data-season', sem.season || 'FALL');
-        col.setAttribute('ondragover', 'handleRoadmapDragOver(event)');
-        col.setAttribute('ondragleave', 'handleRoadmapDragLeave(event)');
-        col.setAttribute('ondrop', 'handleRoadmapDrop(event)');
+    const yearTitles = [
+        'Year 1 — Foundation',
+        'Year 2 — Core Engineering',
+        'Year 3 — Specialization',
+        'Year 4 — Capstone & Industry'
+    ];
 
-        const cardsHtml = Array.isArray(sem.courses) && sem.courses.length > 0
-            ? sem.courses.map(card => {
-                const violationHtml = card.prerequisiteViolation
-                    ? `<div class="badge-roadmap-violation">⚠️ Missing/out-of-order prereq: ${escapeHtml((card.violatedPrerequisites || []).join(', '))}</div>`
-                    : '';
-                const seasonWarningHtml = card.seasonMismatch
-                    ? `<div class="badge-season-conflict">🗓️ ${escapeHtml(card.seasonWarning || 'Season mismatch')}</div>`
-                    : '';
-                const seasonLabel = card.season === 'FALL' ? 'Fall Only' : (card.season === 'SPRING' ? 'Spring Only' : 'Fall/Spring');
-                const moveControlsHtml = card.status !== 'COMPLETED'
-                    ? `<div class="roadmap-card-move-controls">
-                           <select class="roadmap-move-select" aria-label="Move course to semester" data-course-id="${card.courseId}" onchange="moveRoadmapCourse(this.getAttribute('data-course-id'), this.value)">
-                               ${[1,2,3,4,5,6,7,8].map(s => `<option value="${s}" ${s === sem.semester ? 'selected' : ''}>Sem ${s}</option>`).join('')}
-                           </select>
-                           <button type="button" class="btn-roadmap-remove" title="Remove from roadmap" data-course-id="${card.courseId}" onclick="removeRoadmapCourse(this.getAttribute('data-course-id'))">×</button>
-                       </div>`
-                    : '';
-                const cardClasses = 'roadmap-course-card'
-                    + (card.prerequisiteViolation ? ' card-prereq-violation' : '')
-                    + (card.seasonMismatch ? ' card-season-mismatch' : '');
-                return `
-                    <div class="${cardClasses}" id="roadmap-card-${card.courseId}" data-course-id="${card.courseId}" data-semester="${sem.semester}" data-season-mismatch="${Boolean(card.seasonMismatch)}" draggable="true" ondragstart="handleRoadmapDragStart(event)">
-                        <div class="roadmap-card-top">
-                            <span class="course-code">${escapeHtml(card.code)}</span>
-                            <span class="credit-tag">${card.credits} ECTS</span>
-                        </div>
-                        <div class="roadmap-card-name">${escapeHtml(card.name)}</div>
-                        <div class="roadmap-card-badges">
-                            <span class="badge-type">${escapeHtml(card.category || card.courseType)}</span>
-                            <span class="badge-season">${seasonLabel}</span>
-                            <span class="roadmap-status-badge status-${escapeHtml((card.status || 'planned').toLowerCase())}">${escapeHtml(card.status)}</span>
-                        </div>
-                        ${violationHtml}
-                        ${seasonWarningHtml}
-                        <div class="roadmap-card-actions">
-                            <button type="button" class="btn-course-details" data-course-id="${card.courseId}" onclick="openCourseDetailModal(${card.courseId})">Details</button>
-                            ${moveControlsHtml}
-                        </div>
-                    </div>
-                `;
-            }).join('')
-            : '<div class="roadmap-empty-slot">Drop a course here</div>';
-
-        const stateClass = 'state-' + (sem.workloadState || 'light').toLowerCase();
-        const overloadBadge = sem.overloaded ? '<span class="badge-overload-warning">⚠️ Overload (&gt;30 ECTS)</span>' : '';
-        col.innerHTML = `
-            <div class="roadmap-semester-header">
-                <div>
-                    <h3 class="roadmap-sem-title">${escapeHtml(sem.title)}</h3>
-                    <span class="roadmap-sem-load ${stateClass}">${escapeHtml(sem.workloadState)}</span>
-                    ${overloadBadge}
-                </div>
-                <span class="roadmap-sem-credits">${sem.totalCredits} ECTS</span>
+    let html = '';
+    for (let y = 0; y < 4; y++) {
+        const fallSem = board.semesters[y * 2];
+        const springSem = board.semesters[y * 2 + 1];
+        html += `<div class="roadmap-year-group">
+            <div class="roadmap-year-header"><span class="roadmap-year-title">${yearTitles[y]}</span></div>
+            <div class="roadmap-year-cols">
+                ${fallSem ? renderSemesterColHtml(fallSem) : ''}
+                ${springSem ? renderSemesterColHtml(springSem) : ''}
             </div>
-            <div class="roadmap-semester-cards">${cardsHtml}</div>
-        `;
-        grid.appendChild(col);
-    });
+        </div>`;
+    }
+    grid.innerHTML = html;
 }
 
 function setDraftName(name) {
@@ -1025,32 +1057,50 @@ function savePlanDraft() {
         showAlert('Please enter a draft name (e.g. Safe plan or Ambitious plan).');
         return;
     }
-    const pacingSelect = document.getElementById('pacing-strategy-select');
-    const strategy = pacingSelect ? pacingSelect.value : 'BALANCED';
 
-    fetch('/planner/drafts/save?name=' + encodeURIComponent(name) + '&pacingStrategy=' + encodeURIComponent(strategy), {
-        method: 'POST',
-        headers: Object.assign({ 'Accept': 'application/json' }, window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {})
-    })
-        .then(async res => {
-            if (res.status === 401) {
-                window.location.href = '/login';
-                return null;
-            }
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) {
-                showAlert(data.error || 'Failed to save plan draft.');
-                return null;
-            }
-            return data;
+    const existingNames = Array.from(document.querySelectorAll('#saved-drafts-list .course-code'))
+        .map(el => el.textContent.trim().toLowerCase());
+    const performSave = () => {
+        const pacingSelect = document.getElementById('pacing-strategy-select');
+        const strategy = pacingSelect ? pacingSelect.value : 'BALANCED';
+
+        fetch('/planner/drafts/save?name=' + encodeURIComponent(name) + '&pacingStrategy=' + encodeURIComponent(strategy), {
+            method: 'POST',
+            headers: Object.assign({ 'Accept': 'application/json' }, window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {})
         })
-        .then(data => {
-            if (data && Array.isArray(data.drafts)) {
-                if (input) input.value = '';
-                renderPlanDrafts(data.drafts);
-            }
-        })
-        .catch(() => showAlert('Unable to save plan draft.'));
+            .then(async res => {
+                if (res.status === 401) {
+                    window.location.href = '/login';
+                    return null;
+                }
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    showAlert(data.error || 'Failed to save plan draft.');
+                    return null;
+                }
+                return data;
+            })
+            .then(data => {
+                if (data && Array.isArray(data.drafts)) {
+                    if (input) input.value = '';
+                    renderPlanDrafts(data.drafts);
+                    if (window.showToast) window.showToast('Plan draft saved.', 'success');
+                }
+            })
+            .catch(() => showAlert('Unable to save plan draft.'));
+    };
+
+    if (existingNames.includes(name.toLowerCase()) && typeof window.confirmAction === 'function') {
+        window.confirmAction({
+            title: 'Overwrite Existing Draft',
+            message: `A draft named "${name}" already exists. Overwrite it with your current cart & roadmap?`,
+            confirmLabel: 'Overwrite',
+            danger: false,
+            onConfirm: performSave
+        });
+    } else {
+        performSave();
+    }
 }
 
 function loadPlanDraft(draftId) {
@@ -1075,35 +1125,51 @@ function loadPlanDraft(draftId) {
             if (data) {
                 if (data.cart) renderCart(data.cart);
                 if (data.roadmap) renderRoadmapBoard(data.roadmap);
+                if (window.showToast) window.showToast('Draft loaded into workspace.', 'success');
             }
         })
         .catch(() => showAlert('Unable to load plan draft.'));
 }
 
 function deletePlanDraft(draftId) {
-    hideAlert();
-    fetch('/planner/drafts/' + encodeURIComponent(draftId) + '/delete', {
-        method: 'POST',
-        headers: Object.assign({ 'Accept': 'application/json' }, window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {})
-    })
-        .then(async res => {
-            if (res.status === 401) {
-                window.location.href = '/login';
-                return null;
-            }
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) {
-                showAlert(data.error || 'Failed to delete plan draft.');
-                return null;
-            }
-            return data;
+    const performDelete = () => {
+        hideAlert();
+        fetch('/planner/drafts/' + encodeURIComponent(draftId) + '/delete', {
+            method: 'POST',
+            headers: Object.assign({ 'Accept': 'application/json' }, window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {})
         })
-        .then(data => {
-            if (data && Array.isArray(data.drafts)) {
-                renderPlanDrafts(data.drafts);
-            }
-        })
-        .catch(() => showAlert('Unable to delete plan draft.'));
+            .then(async res => {
+                if (res.status === 401) {
+                    window.location.href = '/login';
+                    return null;
+                }
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    showAlert(data.error || 'Failed to delete plan draft.');
+                    return null;
+                }
+                return data;
+            })
+            .then(data => {
+                if (data && Array.isArray(data.drafts)) {
+                    renderPlanDrafts(data.drafts);
+                    if (window.showToast) window.showToast('Plan draft deleted.', 'info');
+                }
+            })
+            .catch(() => showAlert('Unable to delete plan draft.'));
+    };
+
+    if (typeof window.confirmAction === 'function') {
+        window.confirmAction({
+            title: 'Delete Plan Draft',
+            message: 'Are you sure you want to permanently delete this saved plan draft?',
+            confirmLabel: 'Delete',
+            danger: true,
+            onConfirm: performDelete
+        });
+    } else {
+        performDelete();
+    }
 }
 
 function renderPlanDrafts(drafts) {
@@ -1124,7 +1190,7 @@ function renderPlanDrafts(drafts) {
             <div class="item-info">
                 <div class="item-code-credits">
                     <span class="course-code">${escapeHtml(d.name)}</span>
-                    <span class="credit-tag">${d.totalCredits} ECTS</span>
+                    <span class="credit-tag tabular-nums">${d.totalCredits} ECTS</span>
                     <span class="badge-type">${escapeHtml(d.pacingStrategy || 'BALANCED')}</span>
                 </div>
                 <span class="course-name">${escapeHtml(d.cartCodesSummary || 'Saved plan')}</span>
@@ -1137,8 +1203,37 @@ function renderPlanDrafts(drafts) {
     `).join('');
 }
 
+window.getPageCopilotContext = function getPageCopilotContext() {
+    const parts = [];
+    const modal = document.getElementById('course-detail-modal');
+    if (modal && modal.style.display !== 'none' && lastInspectedCourseDetail) {
+        const d = lastInspectedCourseDetail;
+        parts.push(`Inspected Course Detail: ${d.code} — ${d.name} (${d.credits} ECTS, ${d.category}, difficulty ${d.difficulty}/5, season ${d.season}, prereqs: ${(d.prerequisiteCodes || []).join(', ') || 'None'}).`);
+    }
+    const roadmapSection = document.getElementById('roadmap-board-section');
+    const viewName = (roadmapSection && roadmapSection.style.display !== 'none') ? '8-Semester Roadmap' : 'Semester Cart';
+    parts.push(`Active Planner Tab: ${viewName}.`);
+    return parts.join(' ');
+};
+
+function initDeepLinkCourseModal() {
+    const params = new URLSearchParams(window.location.search);
+    const courseId = params.get('course');
+    const courseCode = params.get('courseCode');
+    if (courseId) {
+        openCourseDetailModal(courseId);
+    } else if (courseCode) {
+        const el = document.querySelector(`.catalog-item[data-course-code="${courseCode.toUpperCase()}"]`);
+        if (el) openCourseDetailModal(el.getAttribute('data-course-id'));
+    }
+}
+
 if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => filterCatalog());
+    document.addEventListener('DOMContentLoaded', () => {
+        filterCatalog();
+        initDeepLinkCourseModal();
+    });
 } else {
     filterCatalog();
+    initDeepLinkCourseModal();
 }

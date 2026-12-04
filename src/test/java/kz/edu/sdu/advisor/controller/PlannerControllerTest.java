@@ -235,8 +235,8 @@ class PlannerControllerTest {
     }
 
     @Test
-    @DisplayName("US-12 Fix: Adding prerequisite CSS215 to cart enables adding dependent course CSS217")
-    void addPrerequisiteToCart_enablesAddingDependentCourseViaEndpoint() throws Exception {
+    @DisplayName("Strict Prerequisites: Staging CSS215 in cart still blocks adding CSS217 until CSS215 is completed")
+    void addPrerequisiteToCart_stillRequiresCompletedPrerequisite() throws Exception {
         MockHttpSession session = new MockHttpSession();
         session.setAttribute("authenticatedStudentId", VALID_STUDENT_ID);
         Course css217 = courseRepository.findByCode("CSS217").orElseThrow();
@@ -254,12 +254,27 @@ class PlannerControllerTest {
                         .param("courseId", testCourse.getId().toString()))
                 .andExpect(status().isOk());
 
-        // 3. Now CSS217 addition succeeds!
+        // 3. CSS217 is still blocked because CSS215 is only in cart (not completed)
         mockMvc.perform(post("/planner/cart/add")
                         .session(session)
                         .param("courseId", css217.getId().toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("CSS215")));
+    }
+
+    @Test
+    @DisplayName("Interactive Prerequisite DAG: GET /planner/courses/{id} returns graphNodes and graphEdges")
+    void courseDetail_returnsPrerequisiteDagGraph() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("authenticatedStudentId", VALID_STUDENT_ID);
+        Course css217 = courseRepository.findByCode("CSS217").orElseThrow();
+
+        mockMvc.perform(get("/planner/courses/" + css217.getId()).session(session))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items", hasSize(2)));
+                .andExpect(jsonPath("$.code", is("CSS217")))
+                .andExpect(jsonPath("$.graphNodes", hasSize(greaterThanOrEqualTo(3))))
+                .andExpect(jsonPath("$.graphNodes[*].code", hasItems("CSS105", "CSS215", "CSS217")))
+                .andExpect(jsonPath("$.graphEdges", hasSize(greaterThanOrEqualTo(2))));
     }
 
     @Test

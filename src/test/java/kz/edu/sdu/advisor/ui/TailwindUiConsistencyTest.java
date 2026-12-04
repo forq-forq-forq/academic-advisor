@@ -35,8 +35,10 @@ class TailwindUiConsistencyTest {
         mockMvc.perform(get("/css/tailwind-utilities.css")).andExpect(status().isOk());
         mockMvc.perform(get("/js/tailwind-config.js")).andExpect(status().isOk());
 
-        for (String page : List.of("login.html", "register.html", "registration-success.html",
-                "dashboard.html", "planner.html", "profile.html", "faq.html", "advisor.html")) {
+        for (String page : List.of("login.html", "register.html", "forgot-password.html",
+                "reset-password.html", "registration-success.html",
+                "dashboard.html", "planner.html", "profile.html", "faq.html",
+                "gpa.html", "settings.html", "advisor.html")) {
             String html = Files.readString(TEMPLATES_DIR.resolve(page));
             assertThat(html).contains("/css/tailwind-utilities.css");
             assertThat(html).contains("/js/tailwind-config.js");
@@ -56,7 +58,7 @@ class TailwindUiConsistencyTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("/css/tailwind-utilities.css")));
 
-        for (String route : List.of("/dashboard", "/planner", "/profile", "/faq")) {
+        for (String route : List.of("/dashboard", "/planner", "/profile", "/faq", "/gpa", "/settings")) {
             mockMvc.perform(get(route).with(user("240103000").roles("STUDENT")))
                     .andExpect(status().isOk())
                     .andExpect(content().string(containsString("/css/tailwind-utilities.css")))

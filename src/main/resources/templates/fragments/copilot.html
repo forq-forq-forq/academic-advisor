@@ -4,28 +4,41 @@
 <div th:fragment="copilotWidget" id="ai-copilot-root"
      th:attr="data-student-id=${student != null ? student.studentId : 'guest'}">
 
-    <!-- Floating Trigger Button -->
+    <!-- Floating Trigger Button (AI Indigo -> Violet Gradient) -->
     <button type="button"
             id="copilot-fab"
             class="copilot-fab"
             aria-label="Open AI Academic Copilot"
             aria-expanded="false"
             aria-controls="copilot-drawer">
-        <span>🤖</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
+        </svg>
         <span>AI Copilot</span>
     </button>
 
-    <!-- Slide-out / Floating Copilot Drawer -->
+    <!-- Dockable Side-Panel / Floating Copilot Drawer -->
     <aside id="copilot-drawer"
            class="copilot-drawer"
            role="dialog"
            aria-label="AI Academic Advisor Copilot">
         <div class="copilot-header">
             <div class="copilot-header-title">
-                <h2>🤖 AI Advisor Assistant</h2>
-                <span class="copilot-header-subtitle">Context-aware Academic Copilot</span>
+                <div class="copilot-title-row">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
+                    </svg>
+                    <h2>AI Advisor Copilot</h2>
+                    <span class="copilot-ai-badge">AI</span>
+                </div>
+                <span class="copilot-header-subtitle">Context-aware academic intelligence</span>
             </div>
             <div class="copilot-header-actions">
+                <button type="button"
+                        id="copilot-dock-btn"
+                        class="copilot-icon-btn"
+                        title="Dock / Float side panel"
+                        aria-label="Toggle docked side panel">Dock</button>
                 <button type="button"
                         id="copilot-clear-btn"
                         class="copilot-icon-btn"
@@ -40,8 +53,8 @@
         <div class="copilot-body">
             <div id="chat-window">
                 <div class="welcome-hint" id="welcome-hint">
-                    👋 Hello, <strong th:text="${student != null ? student.name : 'Student'}">Student</strong>!<br>
-                    Ask me anything about your academic standing, degree progress, prerequisites, or course planning.
+                    <span class="copilot-welcome-badge">AI Assistant</span>
+                    <p>Hello, <strong th:text="${student != null ? student.name : 'Student'}">Student</strong>. Ask anything about your GPA, prerequisites, workload balance, or degree roadmap.</p>
                 </div>
             </div>
 
@@ -56,7 +69,7 @@
             <div id="input-area">
                 <textarea id="message-input"
                           rows="1"
-                          placeholder="Ask your advisor a question…"
+                          placeholder="Ask AI Copilot…"
                           aria-label="Chat message input"></textarea>
                 <button id="send-btn" type="button">Send</button>
             </div>
@@ -65,4 +78,3 @@
 </div>
 </body>
 </html>
-

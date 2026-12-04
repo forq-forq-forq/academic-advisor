@@ -1,0 +1,213 @@
+/* Settings Page Styles (US-37, US-38) */
+.settings-content {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.flash-banner {
+    padding: 0.8rem 1rem;
+    border-radius: 10px;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.flash-success {
+    background: var(--success-soft);
+    color: var(--success);
+    border: 1px solid var(--success-border);
+}
+
+.flash-error {
+    background: var(--danger-soft);
+    color: var(--danger);
+    border: 1px solid var(--danger-border);
+}
+
+.settings-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.15rem;
+}
+
+.settings-account-panel {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 880px) {
+    .settings-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.settings-desc {
+    font-size: 0.84rem;
+    color: var(--text-muted);
+    margin-bottom: 1rem;
+}
+
+.theme-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+}
+
+@media (max-width: 560px) {
+    .theme-picker-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.theme-option-card {
+    text-align: left;
+    background: var(--bg-subtle);
+    border: 1.5px solid var(--border-hairline);
+    border-radius: 12px;
+    padding: 0.85rem;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    font-family: inherit;
+    transition: border-color 150ms ease, transform 150ms var(--ease-spring), box-shadow 150ms ease;
+}
+
+.theme-option-card:hover {
+    border-color: var(--border-strong);
+    transform: translateY(-1px);
+}
+
+.theme-option-card.active {
+    border-color: var(--brand);
+    background: var(--brand-soft);
+    box-shadow: 0 0 0 2px var(--brand-soft);
+}
+
+.theme-preview {
+    height: 74px;
+    border-radius: 8px;
+    padding: 0.6rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.theme-preview-light {
+    background: #FAFAFB;
+    border: 1px solid #E5E7EB;
+}
+
+.theme-preview-dark {
+    background: #0B0E14;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.preview-bar {
+    width: 45%;
+    height: 8px;
+    border-radius: 4px;
+    background: #1E40AF;
+}
+
+.theme-preview-dark .preview-bar {
+    background: #60A5FA;
+}
+
+.preview-card {
+    flex: 1;
+    border-radius: 6px;
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+}
+
+.theme-preview-dark .preview-card {
+    background: #111622;
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+.theme-option-meta strong {
+    display: block;
+    font-size: 0.86rem;
+    color: var(--text-primary);
+    margin-bottom: 0.15rem;
+}
+
+.theme-option-meta span {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+}
+
+.settings-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.form-group label {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 0.35rem;
+}
+
+.form-control {
+    width: 100%;
+    padding: 0.55rem 0.75rem;
+    font-size: 0.86rem;
+}
+
+.preset-chips-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.55rem;
+}
+
+.preset-chip {
+    padding: 0.28rem 0.65rem;
+    border-radius: 9999px;
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-size: 0.74rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.preset-chip:hover, .preset-chip.active {
+    background: var(--brand);
+    color: var(--brand-contrast);
+    border-color: var(--brand);
+}
+
+.identity-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 0.75rem;
+}
+
+.identity-item {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    border-radius: 8px;
+    padding: 0.65rem 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.identity-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+}
+
+.identity-item strong {
+    font-size: 0.86rem;
+    color: var(--text-primary);
+}

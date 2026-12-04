@@ -1,45 +1,72 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Curriculum loaded — Academic Advisor</title>
-    <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
-    <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
-    <link rel="stylesheet" th:href="@{/css/common.css}">
+    <title>Registration Complete — SDU Academic Advisor</title>
+    <script th:src="@{/js/theme-init.js}"></script>
     <link rel="stylesheet" th:href="@{/css/tailwind-utilities.css}">
+    <script th:src="@{/js/tailwind-config.js}"></script>
+    <link rel="stylesheet" th:href="@{/css/common.css}">
     <link rel="stylesheet" th:href="@{/css/registration-success.css}">
-    <script th:src="@{/js/tailwind-config.js}" defer></script>
-    <script th:src="@{/js/common.js}" defer></script>
 </head>
-<body class="font-sans antialiased">
-<main class="rounded-xl shadow-sm">
-    <h1>Registration complete</h1>
-    <p class="summary">
-        Your Student ID is <strong th:text="${account.studentId}">240103000</strong>.<br>
-        Curriculum loaded for <strong th:text="${account.major.name}">Computer Science</strong>,
-        catalog year <strong th:text="${account.catalogYear}">2024</strong>.
-    </p>
-    <div id="onboarding-career-goal"
-         class="mb-4 px-4 py-3 rounded-lg bg-indigo-50 border border-indigo-200 text-sm text-indigo-700"
-         th:if="${account.careerGoal != null and !#strings.isEmpty(account.careerGoal)}">
-        Career goal saved: <strong th:text="${account.careerGoal}">Backend Software Engineer</strong>
-        — AI Copilot and Semester Plan Builder will prioritize aligned courses.
+<body class="success-shell antialiased font-sans">
+<main class="success-card">
+    <div class="success-header">
+        <div>
+            <span class="success-badge">Account Initialized</span>
+            <h1>Welcome, <span th:text="${account.student != null and account.student.name != null ? account.student.name : account.studentId}">Student</span></h1>
+            <p class="summary">
+                Your Student ID is <strong th:text="${account.studentId}">240103000</strong>. Your degree roadmap has been initialized.
+            </p>
+        </div>
     </div>
-    <table>
-        <thead>
-        <tr><th>Semester</th><th>Course</th><th>Name</th><th>Credits</th></tr>
-        </thead>
-        <tbody>
-        <tr th:each="entry : ${curriculum}">
-            <td th:text="${entry.semester}">1</td>
-            <td th:text="${entry.course.code}">CS101</td>
-            <td th:text="${entry.course.name}">Introduction to Computer Science</td>
-            <td th:text="${entry.course.credits}">3</td>
-        </tr>
-        </tbody>
-    </table>
-    <a th:href="@{/login}">Continue to login</a>
+
+    <div class="onboarding-meta-grid">
+        <div class="onboarding-meta-box">
+            <div class="onboarding-meta-label">Program &amp; Major</div>
+            <div class="onboarding-meta-val" th:text="${account.major.name}">Information Systems</div>
+        </div>
+        <div class="onboarding-meta-box">
+            <div class="onboarding-meta-label">Catalog Year</div>
+            <div class="onboarding-meta-val" th:text="${account.catalogYear}">2024-2025</div>
+        </div>
+        <div class="onboarding-meta-box">
+            <div class="onboarding-meta-label">Career Goal</div>
+            <div class="onboarding-meta-val" id="onboarding-career-goal"
+                 th:text="${account.careerGoal != null and !#strings.isEmpty(account.careerGoal) ? account.careerGoal : 'General Computer Science Track'}">
+                AI Engineer
+            </div>
+        </div>
+    </div>
+
+    <div class="success-table-wrap">
+        <table>
+            <thead>
+            <tr>
+                <th>Semester</th>
+                <th>Course</th>
+                <th>Name</th>
+                <th>Credits</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="entry : ${curriculum}">
+                <td th:text="${'Sem ' + entry.semester}"></td>
+                <td th:text="${entry.course.code}"></td>
+                <td th:text="${entry.course.name}"></td>
+                <td th:text="${entry.course.credits + ' ECTS'}"></td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="success-actions">
+        <a th:href="@{/login}" class="success-cta-btn">
+            Continue to login
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </a>
+    </div>
 </main>
 </body>
 </html>

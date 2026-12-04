@@ -10,6 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +38,12 @@ class GpaSimulationServiceTest {
 
     @Autowired
     private StudentRepository studentRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private jakarta.persistence.EntityManager entityManager;
 
     @Test
     @DisplayName("US-25: simulates credit-weighted projected cumulative GPA from cart courses and expected letter grades")
@@ -104,8 +111,8 @@ class GpaSimulationServiceTest {
 
         // 2. Low-GPA student dropping below 3.00 scholarship threshold and < 2.00 probation threshold
         Student student = studentRepository.findByStudentId("240103000").orElseThrow();
-        student.setGpa(1.90);
-        studentRepository.saveAndFlush(student);
+        jdbcTemplate.update("update student_courses set letter_grade = 'D' where student_id = ?", student.getId());
+        entityManager.clear();
 
         GpaSimulationResultDto probationSim = gpaSimulationService.simulate(
                 "240103000",

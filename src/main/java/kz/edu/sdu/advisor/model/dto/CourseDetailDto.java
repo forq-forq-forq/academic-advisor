@@ -25,6 +25,8 @@ public record CourseDetailDto(
         boolean enrolled,
         boolean inCart,
         boolean prerequisitesMet,
-        String missingSummary
+        String missingSummary,
+        List<PrerequisiteGraphNodeDto> graphNodes,
+        List<PrerequisiteGraphEdgeDto> graphEdges
 ) {
 }

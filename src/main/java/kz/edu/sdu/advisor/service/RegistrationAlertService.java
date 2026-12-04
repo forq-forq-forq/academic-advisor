@@ -2,6 +2,7 @@ package kz.edu.sdu.advisor.service;
 
 import kz.edu.sdu.advisor.model.RegistrationPeriod;
 import kz.edu.sdu.advisor.model.dto.RegistrationAlertDto;
+import kz.edu.sdu.advisor.repository.CartItemRepository;
 import kz.edu.sdu.advisor.repository.RegistrationPeriodRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -24,10 +25,33 @@ public class RegistrationAlertService {
     public static final int CLOSING_SOON_DAYS = 3;
 
     private final RegistrationPeriodRepository registrationPeriodRepository;
+    private final CartItemRepository cartItemRepository;
 
     @Transactional(readOnly = true)
     public Optional<RegistrationAlertDto> getActiveAlert() {
         return getActiveAlert(LocalDate.now());
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<RegistrationAlertDto> getActiveAlertForStudent(String studentId) {
+        Optional<RegistrationAlertDto> alertOpt = getActiveAlert(LocalDate.now());
+        if (alertOpt.isEmpty() || !StringUtils.hasText(studentId)) {
+            return alertOpt;
+        }
+        int cartCount = cartItemRepository.findByStudent_StudentIdOrderByCourse_CodeAsc(studentId).size();
+        RegistrationAlertDto alert = alertOpt.get();
+        String cartStatus = " Your cart currently has " + cartCount + (cartCount == 1 ? " course." : " courses.");
+        return Optional.of(new RegistrationAlertDto(
+                alert.termName(),
+                alert.title(),
+                alert.message() + cartStatus,
+                alert.urgencyLevel(),
+                alert.daysRemaining(),
+                alert.startDate(),
+                alert.endDate(),
+                alert.ctaLabel(),
+                alert.ctaUrl()
+        ));
     }
 
     @Transactional(readOnly = true)

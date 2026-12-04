@@ -113,7 +113,7 @@ class RegistrationControllerTest {
                         .param("studentId", "us01-registration")
                         .param("password", PASSWORD))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/planner"))
+                .andExpect(redirectedUrl("/dashboard"))
                 .andExpect(request().sessionAttribute("authenticatedStudentId", "us01-registration"));
     }
 

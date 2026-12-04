@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Settings — SDU Academic Advisor</title>
+    <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
+    <script th:src="@{/js/theme-init.js}"></script>
+    <link rel="stylesheet" th:href="@{/css/common.css}">
+    <link rel="stylesheet" th:href="@{/css/tailwind-utilities.css}">
+    <link rel="stylesheet" th:href="@{/css/shell.css}">
+    <link rel="stylesheet" th:href="@{/css/settings.css}">
+    <link rel="stylesheet" th:href="@{/css/copilot.css}">
+    <script th:src="@{/js/tailwind-config.js}" defer></script>
+    <script th:src="@{/js/common.js}" defer></script>
+    <script th:src="@{/js/shell.js}" defer></script>
+    <script th:src="@{/js/settings.js}" defer></script>
+    <script th:src="@{/js/copilot.js}" defer></script>
+</head>
+<body class="font-sans antialiased">
+
+<div class="app-shell">
+    <div th:replace="~{fragments/shell :: sidebar('settings', ${student})}"></div>
+
+    <div class="app-main-wrap">
+        <div th:replace="~{fragments/shell :: topbar('Settings', 'Appearance, academic track, and planning preferences')}"></div>
+
+        <main class="app-content settings-content">
+            <div th:if="${settingsSuccess}" class="flash-banner flash-success" role="status" th:text="${settingsSuccess}"></div>
+            <div th:if="${settingsError}" class="flash-banner flash-error" role="alert" th:text="${settingsError}"></div>
+
+            <div class="settings-grid">
+                <!-- Appearance Card (US-37) -->
+                <section class="panel" aria-label="Appearance Theme">
+                    <div class="panel-title">
+                        <span class="panel-title-group">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>
+                            <span>Appearance &amp; Theme</span>
+                        </span>
+                    </div>
+                    <p class="settings-desc">Choose your workspace color theme. Your preference is saved locally and applies immediately across all pages.</p>
+
+                    <div class="theme-picker-grid">
+                        <button type="button" class="theme-option-card" data-theme-option="light" id="theme-card-light">
+                            <div class="theme-preview theme-preview-light">
+                                <span class="preview-bar"></span>
+                                <span class="preview-card"></span>
+                            </div>
+                            <div class="theme-option-meta">
+                                <strong>Light (Default)</strong>
+                                <span>Clean alabaster canvas with crisp 1px borders</span>
+                            </div>
+                        </button>
+
+                        <button type="button" class="theme-option-card" data-theme-option="dark" id="theme-card-dark">
+                            <div class="theme-preview theme-preview-dark">
+                                <span class="preview-bar"></span>
+                                <span class="preview-card"></span>
+                            </div>
+                            <div class="theme-option-meta">
+                                <strong>Obsidian Dark</strong>
+                                <span>Low-glare midnight surface for late-night planning</span>
+                            </div>
+                        </button>
+                    </div>
+                </section>
+
+                <!-- Academic & Career Preferences (US-38) -->
+                <section class="panel" aria-label="Academic Preferences">
+                    <div class="panel-title">
+                        <span class="panel-title-group">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                            <span>Academic &amp; Career Preferences</span>
+                        </span>
+                    </div>
+
+                    <form th:action="@{/settings/preferences}" method="post" class="settings-form">
+                        <div class="form-group">
+                            <label for="settings-semester">Current Study Semester</label>
+                            <select id="settings-semester" name="currentSemester" class="form-control">
+                                <option th:each="s : ${#numbers.sequence(1, 8)}"
+                                        th:value="${s}"
+                                        th:selected="${student.currentSemester == s}"
+                                        th:text="${'Semester ' + s}">Semester 3</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="settings-pacing">Default Roadmap Pacing Strategy</label>
+                            <select id="settings-pacing" name="pacingStrategy" class="form-control">
+                                <option value="BALANCED" th:selected="${student.pacingStrategy == null or student.pacingStrategy == 'BALANCED'}">Balanced 4 years (&le; 30 ECTS/term)</option>
+                                <option value="FAST_TRACK" th:selected="${student.pacingStrategy == 'FAST_TRACK'}">Fast-track: light 4th year for internship</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="settings-career-goal">Target Career Specialization / Goal</label>
+                            <input type="text"
+                                   id="settings-career-goal"
+                                   name="careerGoal"
+                                   class="form-control"
+                                   th:value="${student.careerGoal}"
+                                   placeholder="e.g. Backend Software Engineer, AI / Machine Learning">
+                            <div class="preset-chips-row" id="settings-career-presets">
+                                <button type="button"
+                                        class="preset-chip"
+                                        th:each="preset : ${careerPresets}"
+                                        th:attr="data-goal=${preset}"
+                                        th:text="${preset}">Backend Software Engineer</button>
+                            </div>
+                        </div>
+
+                        <button type="submit" id="btn-save-settings" class="btn btn-brand">Save Preferences</button>
+                    </form>
+                </section>
+
+                <!-- Account Identity Overview -->
+                <section class="panel settings-account-panel" aria-label="Account Identity">
+                    <div class="panel-title">
+                        <span class="panel-title-group">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                            <span>Student Account Identity</span>
+                        </span>
+                    </div>
+                    <div class="identity-grid">
+                        <div class="identity-item">
+                            <span class="identity-label">Full Name</span>
+                            <strong th:text="${student.name}">John Doe</strong>
+                        </div>
+                        <div class="identity-item">
+                            <span class="identity-label">Student ID</span>
+                            <strong class="mono" th:text="${student.studentId}">240103000</strong>
+                        </div>
+                        <div class="identity-item">
+                            <span class="identity-label">University Email</span>
+                            <strong th:text="${student.email}">240103000@sdu.edu.kz</strong>
+                        </div>
+                        <div class="identity-item">
+                            <span class="identity-label">Academic Program</span>
+                            <strong th:text="${standing.majorName + ' (' + standing.facultyName + ')'}">Information Systems (SITAM)</strong>
+                        </div>
+                        <div class="identity-item">
+                            <span class="identity-label">Catalog Year</span>
+                            <strong class="tabular-nums" th:text="${standing.catalogYear != null ? standing.catalogYear : 2024}">2024</strong>
+                        </div>
+                        <div class="identity-item">
+                            <span class="identity-label">Account Role</span>
+                            <strong class="mono" th:text="${student.effectiveRole}">STUDENT</strong>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+</div>
+
+<div th:replace="~{fragments/shell :: overlays}"></div>
+<div th:replace="~{fragments/copilot :: copilotWidget}"></div>
+
+</body>
+</html>

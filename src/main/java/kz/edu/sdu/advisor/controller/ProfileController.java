@@ -34,7 +34,7 @@ import java.util.stream.Collectors;
 public class ProfileController {
 
     private static final List<String> SEMESTER_OPTIONS = List.of(
-            "Fall 2023", "Spring 2024", "Fall 2024", "Spring 2025", "Fall 2025", "Spring 2026"
+            "Fall 2022", "Spring 2023", "Fall 2023", "Spring 2024", "Fall 2024", "Spring 2025", "Fall 2025", "Spring 2026", "Fall 2026", "Spring 2027"
     );
 
     private final AuthSessionHelper authSessionHelper;
@@ -66,6 +66,8 @@ public class ProfileController {
         model.addAttribute("supportedGrades", TranscriptService.SUPPORTED_GRADES);
         model.addAttribute("semesterOptions", SEMESTER_OPTIONS);
         model.addAttribute("planDrafts", planDraftService.getDrafts(student.getStudentId()));
+        model.addAttribute("careerPresets", SettingsController.CAREER_PRESETS);
+        model.addAttribute("activePage", "profile");
         return "profile";
     }
 

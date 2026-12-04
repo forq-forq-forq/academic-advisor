@@ -1,3 +1,4 @@
+/* GPA Simulator Logic + Live Trajectory Chart + Copilot Runtime Context */
 function applyPresetGrades(grade) {
     document.querySelectorAll('.gpa-grade-select').forEach(sel => {
         sel.value = grade;
@@ -103,4 +104,38 @@ function renderGpaSimulation(result) {
             }
         });
     }
+
+    if (Array.isArray(result.gpaTrend) && typeof window.renderGpaTrendChart === 'function') {
+        window.renderGpaTrendChart('gpa-trend-chart', result.gpaTrend);
+    }
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+    const chartHost = document.getElementById('gpa-trend-chart');
+    if (chartHost && typeof window.renderGpaTrendChart === 'function') {
+        try {
+            const raw = chartHost.getAttribute('data-gpa-trend') || '[]';
+            window.renderGpaTrendChart('gpa-trend-chart', JSON.parse(raw));
+        } catch (e) {}
+    }
+
+    const aiAnalyzeBtn = document.getElementById('btn-ai-analyze-gpa');
+    if (aiAnalyzeBtn) {
+        aiAnalyzeBtn.addEventListener('click', () => {
+            if (typeof window.openCopilotWithPrompt === 'function') {
+                window.openCopilotWithPrompt('Analyze my current simulated GPA scenario and advise on protecting my scholarship.', true);
+            }
+        });
+    }
+});
+
+window.getPageCopilotContext = function getPageCopilotContext() {
+    const cur = document.getElementById('current-gpa-value')?.textContent || 'N/A';
+    const sem = document.getElementById('semester-gpa-value')?.textContent || 'N/A';
+    const proj = document.getElementById('projected-gpa-value')?.textContent || 'N/A';
+    const standing = document.getElementById('projected-standing-badge')?.textContent || '';
+    const grades = Array.from(document.querySelectorAll('.gpa-grade-select')).map(sel => {
+        return (sel.getAttribute('data-course-code') || sel.getAttribute('data-course-id')) + '=' + sel.value;
+    }).join(', ');
+    return `GPA Simulator State: Current GPA=${cur}, Simulated Term GPA=${sem}, Projected Cumulative GPA=${proj} (${standing}). Expected Grades: [${grades || 'none'}].`;
+};

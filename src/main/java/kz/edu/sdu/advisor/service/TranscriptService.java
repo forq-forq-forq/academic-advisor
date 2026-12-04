@@ -7,6 +7,7 @@ import kz.edu.sdu.advisor.model.dto.CompletedCourseDto;
 import kz.edu.sdu.advisor.repository.CartItemRepository;
 import kz.edu.sdu.advisor.repository.CourseCompletionRepository;
 import kz.edu.sdu.advisor.repository.CourseRepository;
+import kz.edu.sdu.advisor.repository.StudentAccountRepository;
 import kz.edu.sdu.advisor.repository.StudentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,6 +36,7 @@ public class TranscriptService {
 
     private final CourseCompletionRepository courseCompletionRepository;
     private final StudentRepository studentRepository;
+    private final StudentAccountRepository studentAccountRepository;
     private final CourseRepository courseRepository;
     private final CartItemRepository cartItemRepository;
     private final CumulativeGpaService cumulativeGpaService;
@@ -102,6 +104,11 @@ public class TranscriptService {
 
     @Transactional
     public Student updateAcademicProfile(String studentId, Integer currentSemester, String careerGoal) {
+        return updateAcademicProfile(studentId, currentSemester, careerGoal, null);
+    }
+
+    @Transactional
+    public Student updateAcademicProfile(String studentId, Integer currentSemester, String careerGoal, String pacingStrategy) {
         Student student = studentRepository.findByStudentId(studentId)
                 .orElseThrow(() -> new IllegalArgumentException("Student not found: " + studentId));
 
@@ -110,7 +117,23 @@ public class TranscriptService {
         }
         if (careerGoal != null) {
             String trimmed = careerGoal.trim();
-            student.setCareerGoal(trimmed.isEmpty() ? null : (trimmed.length() > 255 ? trimmed.substring(0, 255) : trimmed));
+            String normalizedGoal = trimmed.isEmpty() ? null : (trimmed.length() > 255 ? trimmed.substring(0, 255) : trimmed);
+            student.setCareerGoal(normalizedGoal);
+            if (student.getAccount() != null) {
+                student.getAccount().setCareerGoal(normalizedGoal);
+                studentAccountRepository.save(student.getAccount());
+            } else {
+                studentAccountRepository.findByStudentId(studentId).ifPresent(account -> {
+                    account.setCareerGoal(normalizedGoal);
+                    studentAccountRepository.save(account);
+                });
+            }
+        }
+        if (StringUtils.hasText(pacingStrategy)) {
+            String upper = pacingStrategy.trim().toUpperCase(Locale.ROOT).replace('-', '_');
+            if ("BALANCED".equals(upper) || "FAST_TRACK".equals(upper)) {
+                student.setPacingStrategy(upper);
+            }
         }
         return studentRepository.save(student);
     }

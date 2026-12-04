@@ -60,11 +60,19 @@ class CompletedCourseHistoryTest {
 
     @Test
     void preservesLegacyCompletionsWithMissingMetadata() throws Exception {
-        String html = mvc.perform(get("/dashboard").session(session("240103000")))
+        Student legacy = new Student();
+        legacy.setStudentId("us29-legacy");
+        legacy.setName("Legacy Student");
+        students.saveAndFlush(legacy);
+        Long courseId = courses.findByCode("CSS105").orElseThrow().getId();
+        jdbc.update("insert into student_courses (student_id, course_id, letter_grade, semester_taken) values (?, ?, ?, ?)",
+                legacy.getId(), courseId, null, null);
+
+        String html = mvc.perform(get("/dashboard").session(session("us29-legacy")))
                 .andExpect(status().isOk())
-                .andExpect(model().attribute("completedCourses", hasSize(8)))
+                .andExpect(model().attribute("completedCourses", hasSize(1)))
                 .andReturn().getResponse().getContentAsString();
-        assertEquals(16, completedTable(html).split("<td>Not recorded</td>", -1).length - 1);
+        assertEquals(2, completedTable(html).split("<td>Not recorded</td>", -1).length - 1);
     }
 
     @Test

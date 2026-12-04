@@ -1,81 +1,174 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Register — Academic Advisor</title>
-    <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
-    <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
-    <link rel="stylesheet" th:href="@{/css/common.css}">
+    <title>Create Account — SDU Academic Advisor</title>
+    <script th:src="@{/js/theme-init.js}"></script>
     <link rel="stylesheet" th:href="@{/css/tailwind-utilities.css}">
+    <script th:src="@{/js/tailwind-config.js}"></script>
+    <link rel="stylesheet" th:href="@{/css/common.css}">
     <link rel="stylesheet" th:href="@{/css/auth.css}">
-    <script th:src="@{/js/tailwind-config.js}" defer></script>
-    <script th:src="@{/js/common.js}" defer></script>
-    <script th:src="@{/js/register.js}" defer></script>
 </head>
-<body class="font-sans antialiased">
-<main class="register-card rounded-xl shadow-md">
-    <h1>Create your account</h1>
-    <p class="subtitle">Register with your SDU university email and academic profile</p>
-    <form th:action="@{/register}" method="post" th:object="${registrationForm}">
-        <label for="fullName">Full name</label>
-        <input type="text" id="fullName" th:field="*{fullName}" placeholder="e.g. Aruzhan Serikova" autocomplete="name">
-        <p class="field-error" th:if="${#fields.hasErrors('fullName')}" th:errors="*{fullName}"></p>
+<body class="auth-page antialiased font-sans">
 
-        <label for="email">University email</label>
-        <input type="email" id="email" th:field="*{email}" placeholder="e.g. 240103001@sdu.edu.kz" autocomplete="email" required>
-        <p class="field-error" th:if="${#fields.hasErrors('email')}" th:errors="*{email}"></p>
+<aside class="auth-brand-pane" aria-label="SDU Academic Onboarding">
+    <div class="auth-brand-top">
+        <a th:href="@{/login}" class="auth-logo-mark">
+            <span class="auth-logo-badge">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+            </span>
+            <span class="auth-logo-text">SDU Academic Advisor</span>
+        </a>
+    </div>
 
-        <label for="studentId">Student ID</label>
-        <input type="text" id="studentId" th:field="*{studentId}" placeholder="Auto-filled from email (e.g. 240103001)" autocomplete="username">
-        <p class="field-error" th:if="${#fields.hasErrors('studentId')}" th:errors="*{studentId}"></p>
+    <div class="auth-brand-hero">
+        <span class="auth-pill">Student Onboarding</span>
+        <h2>Set your major, catalog year, and career horizon.</h2>
+        <p>Your account initializes an individualized 4-year SDU study roadmap with prerequisite checks and AI elective guidance tailored to your career focus.</p>
+    </div>
 
-        <label for="facultyCode">Faculty</label>
-        <select id="facultyCode" th:field="*{facultyCode}" required>
-            <option value="">Select faculty</option>
-            <option th:each="faculty : ${faculties}" th:value="${faculty.code}" th:text="${faculty.name}"></option>
-        </select>
-        <p class="field-error" th:if="${#fields.hasErrors('facultyCode')}" th:errors="*{facultyCode}"></p>
-
-        <label for="majorCode">Major</label>
-        <select id="majorCode" th:field="*{majorCode}" required>
-            <option value="">Select major</option>
-            <option th:each="major : ${majors}" th:value="${major.code}" th:text="${major.name}"
-                    th:attr="data-faculty-code=${major.faculty != null ? major.faculty.code : ''}"></option>
-        </select>
-        <p class="field-error" th:if="${#fields.hasErrors('majorCode')}" th:errors="*{majorCode}"></p>
-
-        <label for="catalogYear">Catalog year</label>
-        <select id="catalogYear" th:field="*{catalogYear}" required>
-            <option value="">Select catalog year</option>
-            <option th:each="year : ${catalogYears}" th:value="${year}" th:text="${year}"></option>
-        </select>
-        <p class="field-error" th:if="${#fields.hasErrors('catalogYear')}" th:errors="*{catalogYear}"></p>
-
-        <label for="careerGoal">Career goal (optional)</label>
-        <input type="text" id="careerGoal" th:field="*{careerGoal}" placeholder="e.g. Backend Developer, Data Scientist">
-        <p class="aspiration-helper">Choose an onboarding track or enter a custom career aspiration for AI course matching:</p>
-        <div id="aspiration-presets" class="aspiration-presets" aria-label="Career aspiration presets">
-            <button type="button" class="aspiration-chip" data-goal="AI / Machine Learning Engineer">AI / Machine Learning Engineer</button>
-            <button type="button" class="aspiration-chip" data-goal="Backend Software Engineer">Backend Software Engineer</button>
-            <button type="button" class="aspiration-chip" data-goal="Data Scientist &amp; Analytics">Data Scientist &amp; Analytics</button>
-            <button type="button" class="aspiration-chip" data-goal="Cloud &amp; DevOps Engineer">Cloud &amp; DevOps Engineer</button>
-            <button type="button" class="aspiration-chip" data-goal="Cybersecurity Specialist">Cybersecurity Specialist</button>
-            <button type="button" class="aspiration-chip" data-goal="Product &amp; Systems Analyst">Product &amp; Systems Analyst</button>
+    <div class="auth-brand-metrics">
+        <div class="auth-metric-box">
+            <span class="auth-metric-val">Year 1-4</span>
+            <span class="auth-metric-label">Auto-Mapped Plan</span>
         </div>
-        <p class="field-error" th:if="${#fields.hasErrors('careerGoal')}" th:errors="*{careerGoal}"></p>
+        <div class="auth-metric-box">
+            <span class="auth-metric-val">AI</span>
+            <span class="auth-metric-label">Elective Copilot</span>
+        </div>
+        <div class="auth-metric-box">
+            <span class="auth-metric-val">ECTS</span>
+            <span class="auth-metric-label">Live Balance Alerts</span>
+        </div>
+    </div>
+</aside>
 
-        <label for="password">Password</label>
-        <input type="password" id="password" name="password" autocomplete="new-password" required minlength="12" maxlength="64">
-        <p class="field-error" th:if="${#fields.hasErrors('password')}" th:errors="*{password}"></p>
+<main class="auth-form-pane">
+    <div class="auth-top-controls">
+        <button type="button" class="auth-theme-btn" id="theme-toggle-btn" title="Toggle Light / Dark Mode" aria-label="Toggle theme">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+    </div>
 
-        <label for="confirmPassword">Confirm password</label>
-        <input type="password" id="confirmPassword" name="confirmPassword" autocomplete="new-password" required>
-        <p class="field-error" th:if="${#fields.hasErrors('confirmPassword')}" th:errors="*{confirmPassword}"></p>
+    <div class="login-card register-card">
+        <h1>Create Student Account</h1>
+        <p class="subtitle">Select your SDU academic program and career target to initialize your dashboard.</p>
 
-        <button type="submit">Register</button>
-    </form>
-    <a class="login-link" th:href="@{/login}">Back to login</a>
+        <div class="error-msg" th:if="${errors}">
+            <ul>
+                <li th:each="err : ${errors}" th:text="${err}"></li>
+            </ul>
+        </div>
+
+        <form th:action="@{/register}" method="post" th:object="${registrationForm}" id="registerForm">
+            <div class="auth-grid-2">
+                <div class="form-group">
+                    <label for="fullName">Full Name</label>
+                    <input type="text" id="fullName" th:field="*{fullName}" placeholder="Aigerim Nurlan">
+                </div>
+
+                <div class="form-group">
+                    <label for="studentId">Student ID (optional)</label>
+                    <input type="text" id="studentId" th:field="*{studentId}" placeholder="Auto-filled from email">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="email">SDU Email</label>
+                <input type="email" id="email" th:field="*{email}" placeholder="240103111@sdu.edu.kz" required>
+                <div class="field-note">Student ID defaults to your SDU email prefix if left blank.</div>
+            </div>
+
+            <div class="auth-grid-2">
+                <div class="form-group">
+                    <label for="facultyCode">Faculty</label>
+                    <select id="facultyCode" th:field="*{facultyCode}" required>
+                        <option value="">Select faculty</option>
+                        <option th:each="faculty : ${faculties}"
+                                th:value="${faculty.code}"
+                                th:text="${faculty.name}"></option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="majorCode">Major</label>
+                    <select id="majorCode" th:field="*{majorCode}" required>
+                        <option value="">Select major</option>
+                        <option th:each="major : ${majors}"
+                                th:value="${major.code}"
+                                th:data-faculty-code="${major.faculty.code}"
+                                th:text="${major.code + ' - ' + major.name}"></option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="catalogYear">Catalog Year</label>
+                <select id="catalogYear" th:field="*{catalogYear}" required>
+                    <option th:each="year : ${catalogYears}"
+                            th:value="${year}"
+                            th:text="${year}"></option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="careerGoal">Career Aspiration (optional)</label>
+                <input type="text" id="careerGoal" th:field="*{careerGoal}" maxlength="160"
+                       placeholder="e.g., AI / Machine Learning Engineer or Backend Software Engineer">
+                <div class="aspiration-presets" id="aspiration-presets">
+                    <button type="button" class="aspiration-chip" data-goal="AI / Machine Learning Engineer">AI / ML Engineer</button>
+                    <button type="button" class="aspiration-chip" data-goal="Backend Software Engineer">Backend Engineer</button>
+                    <button type="button" class="aspiration-chip" data-goal="Data Scientist & Analytics">Data Scientist</button>
+                    <button type="button" class="aspiration-chip" data-goal="Cloud & DevOps Engineer">Cloud &amp; DevOps</button>
+                    <button type="button" class="aspiration-chip" data-goal="Cybersecurity Specialist">Cybersecurity</button>
+                    <button type="button" class="aspiration-chip" data-goal="Product &amp; Systems Analyst">Product Analyst</button>
+                </div>
+                <div class="field-note">Guides the AI Copilot when suggesting elective priorities. Editable anytime in Profile.</div>
+            </div>
+
+            <div class="auth-grid-2">
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" th:field="*{password}" minlength="12" maxlength="64" required>
+                    <div class="pw-meter-wrap" id="pw-meter-wrap" data-strength="0">
+                        <div class="pw-meter-header">
+                            <span>Strength</span>
+                            <span class="pw-meter-label" id="pw-strength-label">Enter a password</span>
+                        </div>
+                        <div class="pw-meter-bar">
+                            <span class="pw-meter-seg"></span>
+                            <span class="pw-meter-seg"></span>
+                            <span class="pw-meter-seg"></span>
+                            <span class="pw-meter-seg"></span>
+                        </div>
+                        <ul class="pw-rules">
+                            <li class="pw-rule" data-rule="len"><span class="pw-rule-dot"></span>12+ chars</li>
+                            <li class="pw-rule" data-rule="upper"><span class="pw-rule-dot"></span>Uppercase</li>
+                            <li class="pw-rule" data-rule="lower"><span class="pw-rule-dot"></span>Lowercase</li>
+                            <li class="pw-rule" data-rule="numsym"><span class="pw-rule-dot"></span>Digit &amp; symbol</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="confirmPassword">Confirm Password</label>
+                    <input type="password" id="confirmPassword" th:field="*{confirmPassword}" required>
+                    <span class="field-hint" id="pw-match-hint">Passwords do not match.</span>
+                </div>
+            </div>
+
+            <button type="submit" class="auth-submit-btn">Create Account</button>
+        </form>
+
+        <div class="auth-footer-links">
+            <span>Already have an account?</span>
+            <a th:href="@{/login}">Back to Sign In</a>
+        </div>
+    </div>
 </main>
+
+<script th:src="@{/js/common.js}"></script>
+<script th:src="@{/js/register.js}"></script>
 </body>
 </html>

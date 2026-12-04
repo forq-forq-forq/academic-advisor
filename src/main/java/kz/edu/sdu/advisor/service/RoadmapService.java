@@ -2,6 +2,7 @@ package kz.edu.sdu.advisor.service;
 
 import kz.edu.sdu.advisor.model.CartItem;
 import kz.edu.sdu.advisor.model.Course;
+import kz.edu.sdu.advisor.model.CourseCompletion;
 import kz.edu.sdu.advisor.model.CurriculumCourse;
 import kz.edu.sdu.advisor.model.Prerequisite;
 import kz.edu.sdu.advisor.model.RoadmapItem;
@@ -10,6 +11,7 @@ import kz.edu.sdu.advisor.model.dto.RoadmapBoardDto;
 import kz.edu.sdu.advisor.model.dto.RoadmapCourseCardDto;
 import kz.edu.sdu.advisor.model.dto.RoadmapSemesterDto;
 import kz.edu.sdu.advisor.repository.CartItemRepository;
+import kz.edu.sdu.advisor.repository.CourseCompletionRepository;
 import kz.edu.sdu.advisor.repository.CourseRepository;
 import kz.edu.sdu.advisor.repository.CurriculumCourseRepository;
 import kz.edu.sdu.advisor.repository.PrerequisiteRepository;
@@ -45,6 +47,7 @@ public class RoadmapService {
     private final RoadmapItemRepository roadmapItemRepository;
     private final StudentRepository studentRepository;
     private final CourseRepository courseRepository;
+    private final CourseCompletionRepository courseCompletionRepository;
     private final CurriculumCourseRepository curriculumCourseRepository;
     private final PrerequisiteRepository prerequisiteRepository;
     private final CartItemRepository cartItemRepository;
@@ -58,8 +61,11 @@ public class RoadmapService {
         if (items.isEmpty()) {
             items = initializeDefaultRoadmap(student);
         }
-        return buildBoard(student, items, DEFAULT_PACING_STRATEGY,
-                "Balanced 4-year distribution aligned with your curriculum.");
+        String activeStrategy = resolvePacingStrategy(student);
+        String summary = "FAST_TRACK".equals(activeStrategy)
+                ? "Fast-track applied: core and eligible courses front-loaded into earlier semesters to free up Year 4 (Semesters 7–8) for an internship."
+                : "Balanced 4-year distribution aligned with your curriculum.";
+        return buildBoard(student, items, activeStrategy, summary);
     }
 
     @Transactional
@@ -72,6 +78,10 @@ public class RoadmapService {
         Course course = courseRepository.findById(courseId)
                 .orElseThrow(() -> new IllegalArgumentException("Course not found: " + courseId));
 
+        if (isCourseCompleted(student, courseId)) {
+            throw new IllegalArgumentException("Completed courses are locked and cannot be moved or removed.");
+        }
+
         if (roadmapItemRepository.findByStudent_StudentIdOrderBySemesterAscCourse_CodeAsc(studentId).isEmpty()) {
             initializeDefaultRoadmap(student);
         }
@@ -82,7 +92,7 @@ public class RoadmapService {
         roadmapItemRepository.saveAndFlush(item);
 
         List<RoadmapItem> updatedItems = roadmapItemRepository.findByStudent_StudentIdOrderBySemesterAscCourse_CodeAsc(studentId);
-        return buildBoard(student, updatedItems, DEFAULT_PACING_STRATEGY,
+        return buildBoard(student, updatedItems, resolvePacingStrategy(student),
                 "Custom placement updated (Semester " + targetSemester + ").");
     }
 
@@ -90,6 +100,10 @@ public class RoadmapService {
     public RoadmapBoardDto removeCourseFromRoadmap(String studentId, Long courseId) {
         Student student = studentRepository.findByStudentId(studentId)
                 .orElseThrow(() -> new IllegalArgumentException("Student not found: " + studentId));
+
+        if (isCourseCompleted(student, courseId)) {
+            throw new IllegalArgumentException("Completed courses are locked and cannot be moved or removed.");
+        }
 
         if (roadmapItemRepository.findByStudent_StudentIdOrderBySemesterAscCourse_CodeAsc(studentId).isEmpty()) {
             initializeDefaultRoadmap(student);
@@ -99,7 +113,7 @@ public class RoadmapService {
         roadmapItemRepository.flush();
 
         List<RoadmapItem> updatedItems = roadmapItemRepository.findByStudent_StudentIdOrderBySemesterAscCourse_CodeAsc(studentId);
-        return buildBoard(student, updatedItems, DEFAULT_PACING_STRATEGY,
+        return buildBoard(student, updatedItems, resolvePacingStrategy(student),
                 "Course removed from roadmap.");
     }
 
@@ -194,11 +208,41 @@ public class RoadmapService {
         }
 
         roadmapItemRepository.saveAllAndFlush(currentItems);
+        student.setPacingStrategy(normalized);
+        studentRepository.save(student);
         List<RoadmapItem> updatedItems = roadmapItemRepository.findByStudent_StudentIdOrderBySemesterAscCourse_CodeAsc(studentId);
         String summary = "FAST_TRACK".equals(normalized)
                 ? "Fast-track applied: core and eligible courses front-loaded into earlier semesters to free up Year 4 (Semesters 7–8) for an internship."
                 : "Balanced 4-year plan applied: credits distributed evenly across remaining semesters (≤ 30 ECTS target).";
         return buildBoard(student, updatedItems, normalized, summary);
+    }
+
+    private String resolvePacingStrategy(Student student) {
+        if (student != null && StringUtils.hasText(student.getPacingStrategy())) {
+            String upper = student.getPacingStrategy().trim().toUpperCase(Locale.ROOT);
+            if ("FAST_TRACK".equals(upper) || "BALANCED".equals(upper)) {
+                return upper;
+            }
+        }
+        return DEFAULT_PACING_STRATEGY;
+    }
+
+    private boolean isCourseCompleted(Student student, Long courseId) {
+        if (student == null || courseId == null) {
+            return false;
+        }
+        if (student.getCompletedCourses() != null
+                && student.getCompletedCourses().stream().anyMatch(c -> c != null && courseId.equals(c.getId()))) {
+            return true;
+        }
+        if (student.getId() != null) {
+            for (CourseCompletion cc : courseCompletionRepository.findForStudent(student.getId())) {
+                if (cc.getCourse() != null && courseId.equals(cc.getCourse().getId())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private List<RoadmapItem> topologicalSortItems(

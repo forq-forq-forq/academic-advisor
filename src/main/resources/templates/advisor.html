@@ -1,48 +1,71 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Advisor Portal - SDU Academic Advisor</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advisor Portal — SDU Academic Advisor</title>
     <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
+    <script th:src="@{/js/theme-init.js}"></script>
     <link rel="stylesheet" th:href="@{/css/common.css}">
     <link rel="stylesheet" th:href="@{/css/tailwind-utilities.css}">
+    <link rel="stylesheet" th:href="@{/css/shell.css}">
     <link rel="stylesheet" th:href="@{/css/advisor.css}">
+    <link rel="stylesheet" th:href="@{/css/copilot.css}">
     <script th:src="@{/js/tailwind-config.js}" defer></script>
     <script th:src="@{/js/common.js}" defer></script>
+    <script th:src="@{/js/shell.js}" defer></script>
+    <script th:src="@{/js/copilot.js}" defer></script>
 </head>
 <body class="font-sans antialiased">
-  <main class="rounded-xl shadow-md">
-    <header>
-      <h1>Advisor Portal</h1>
-      <p>Role-protected academic advising roster (<span th:text="${studentCount}">0</span> students)</p>
-      <nav>
-        <a th:href="@{/dashboard}">Dashboard</a>
-        <a th:href="@{/planner}">Planner</a>
-        <a th:href="@{/logout}">Logout</a>
-      </nav>
-    </header>
-    <section>
-      <table>
-        <thead>
-          <tr>
-            <th>Student ID</th>
-            <th>Name</th>
-            <th>Email</th>
-            <th>Role</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr th:each="s : ${students}">
-            <td th:text="${s.studentId}">240103000</td>
-            <td th:text="${s.name}">Student Name</td>
-            <td th:text="${s.email}">student@sdu.edu.kz</td>
-            <td th:text="${s.effectiveRole}">STUDENT</td>
-          </tr>
-        </tbody>
-      </table>
-    </section>
-  </main>
+
+<div class="app-shell">
+    <div th:replace="~{fragments/shell :: sidebar('advisor', ${student})}"></div>
+
+    <div class="app-main-wrap">
+        <div th:replace="~{fragments/shell :: topbar('Advisor Portal', 'Role-protected faculty advising roster')}"></div>
+
+        <main class="app-content">
+            <section class="panel advisor-panel">
+                <div class="panel-title">
+                    <span class="panel-title-group">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        <span>Assigned Student Roster</span>
+                    </span>
+                    <span class="roster-count tabular-nums" th:text="${studentCount + ' accounts'}">0 accounts</span>
+                </div>
+
+                <div class="advisor-table-wrapper">
+                    <table class="advisor-table">
+                        <thead>
+                        <tr>
+                            <th>Student ID</th>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>Major</th>
+                            <th>Semester</th>
+                            <th>Role</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="s : ${students}">
+                            <td class="mono" th:text="${s.studentId}">240103000</td>
+                            <td th:text="${s.name}">Student Name</td>
+                            <td th:text="${s.email}">student@sdu.edu.kz</td>
+                            <td th:text="${s.major != null ? s.major.name : 'Undeclared'}">Information Systems</td>
+                            <td class="tabular-nums" th:text="${s.currentSemester != null ? ('Sem ' + s.currentSemester) : '—'}">Sem 3</td>
+                            <td><span class="role-badge" th:text="${s.effectiveRole}">STUDENT</span></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+
+<div th:replace="~{fragments/shell :: overlays}"></div>
+<div th:replace="~{fragments/copilot :: copilotWidget}"></div>
+
 </body>
 </html>

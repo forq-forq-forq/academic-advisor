@@ -71,7 +71,8 @@ class ProfileControllerTest {
                 .andExpect(view().name("profile"))
                 .andExpect(model().attributeExists("student", "standing", "completedCourses", "allCourses", "supportedGrades"))
                 .andExpect(model().attribute("completedCourses", hasSize(8)))
-                .andExpect(content().string(containsString("Manage Transcript (US-30)")));
+                .andExpect(content().string(containsString("Manage Transcript")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("US-30"))));
     }
 
     @Test

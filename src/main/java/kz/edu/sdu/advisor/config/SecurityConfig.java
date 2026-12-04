@@ -133,6 +133,11 @@ public class SecurityConfig {
         return uri.startsWith("/api/")
                 || uri.startsWith("/dashboard/chat")
                 || uri.startsWith("/planner/cart")
+                || uri.startsWith("/planner/roadmap")
+                || uri.startsWith("/planner/drafts")
+                || uri.startsWith("/planner/courses")
+                || uri.startsWith("/planner/catalog")
+                || uri.startsWith("/planner/enrolled")
                 || uri.startsWith("/gpa/simulate")
                 || (accept != null && accept.contains("application/json"));
     }

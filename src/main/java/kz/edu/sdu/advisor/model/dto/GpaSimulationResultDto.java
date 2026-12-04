@@ -24,6 +24,7 @@ public record GpaSimulationResultDto(
         String riskLevel,
         String scholarshipWarningMessage,
         String probationWarningMessage,
-        List<GpaSimulationItemDto> items
+        List<GpaSimulationItemDto> items,
+        List<SemesterGpaPointDto> gpaTrend
 ) {
 }

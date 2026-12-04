@@ -3,210 +3,225 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Transcript &amp; Academic Profile — Academic Advisor</title>
+    <title>Transcript &amp; Academic Profile — SDU Academic Advisor</title>
     <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
+    <script th:src="@{/js/theme-init.js}"></script>
     <link rel="stylesheet" th:href="@{/css/common.css}">
     <link rel="stylesheet" th:href="@{/css/tailwind-utilities.css}">
+    <link rel="stylesheet" th:href="@{/css/shell.css}">
     <link rel="stylesheet" th:href="@{/css/profile.css}">
     <link rel="stylesheet" th:href="@{/css/copilot.css}">
     <script th:src="@{/js/tailwind-config.js}" defer></script>
     <script th:src="@{/js/common.js}" defer></script>
+    <script th:src="@{/js/shell.js}" defer></script>
     <script th:src="@{/js/profile.js}" defer></script>
     <script th:src="@{/js/copilot.js}" defer></script>
 </head>
 <body class="font-sans antialiased">
 
-<header>
-    <div class="brand">
-        <h1>🎓 Academic Advisor</h1>
-        <nav class="nav-links">
-            <a th:href="@{/dashboard}">Dashboard</a>
-            <a th:href="@{/planner}">Planner</a>
-            <a th:href="@{/gpa}">GPA Planner</a>
-            <a th:href="@{/profile}" class="active">Transcript</a>
-            <a th:href="@{/faq}">FAQ</a>
-        </nav>
-    </div>
-    <div class="user-actions">
-        <span class="student-info">
-            <span th:text="${student.name}">Student</span>
-            &nbsp;·&nbsp;
-            <span th:text="${student.studentId}">ID</span>
-        </span>
-        <a class="logout" th:href="@{/logout}">Log out</a>
-    </div>
-</header>
+<div class="app-shell">
+    <div th:replace="~{fragments/shell :: sidebar('profile', ${student})}"></div>
 
-<main>
-    <div th:if="${transcriptSuccess}" class="flash-banner flash-success" role="status" th:text="${transcriptSuccess}"></div>
-    <div th:if="${profileSuccess}" class="flash-banner flash-success" role="status" th:text="${profileSuccess}"></div>
-    <div th:if="${transcriptError}" class="flash-banner flash-error" role="alert" th:text="${transcriptError}"></div>
+    <div class="app-main-wrap">
+        <div th:replace="~{fragments/shell :: topbar('Transcript & Profile', 'Record completed coursework, grades, and saved plan scenarios')}"></div>
 
-    <!-- Left Column: Add/Update Transcript Course & Academic Profile -->
-    <section class="panel" aria-label="Manage Transcript and Profile">
-        <h2 class="panel-title">
-            <span>📝 Manage Transcript (US-30)</span>
-        </h2>
+        <main class="app-content profile-grid-main">
+            <div th:if="${transcriptSuccess}" class="flash-banner flash-success" role="status" th:text="${transcriptSuccess}"></div>
+            <div th:if="${profileSuccess}" class="flash-banner flash-success" role="status" th:text="${profileSuccess}"></div>
+            <div th:if="${transcriptError}" class="flash-banner flash-error" role="alert" th:text="${transcriptError}"></div>
 
-        <div class="summary-stats">
-            <div class="stat-box">
-                <div class="label">Cumulative GPA</div>
-                <div class="value" id="profile-gpa-display" th:text="${standing.formattedGpa}">3.80</div>
-            </div>
-            <div class="stat-box">
-                <div class="label">Completed Credits</div>
-                <div class="value" th:text="${standing.completedCredits + ' ECTS'}">27 ECTS</div>
-            </div>
-        </div>
+            <!-- Left Column: Manage Transcript & Preferences -->
+            <section class="panel" aria-label="Manage Transcript and Profile">
+                <div class="panel-title">
+                    <span class="panel-title-group">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+                        <span>Manage Transcript</span>
+                    </span>
+                </div>
 
-        <form th:action="@{/profile/transcript/save}" method="post" id="transcript-form">
-            <h3>Add or Update Completed Course</h3>
-            <div class="form-group">
-                <label for="courseId">Course</label>
-                <select id="courseId" name="courseId" class="form-control" required>
-                    <option value="">-- Select Course --</option>
-                    <option th:each="c : ${allCourses}"
-                            th:value="${c.id}"
-                            th:text="${c.code + ' — ' + c.name + ' (' + c.credits + ' ECTS)'}">
-                        CS101 — Intro to Programming (5 ECTS)
-                    </option>
-                </select>
-            </div>
+                <div class="summary-stats">
+                    <div class="stat-box">
+                        <div class="label">Cumulative GPA</div>
+                        <div class="value tabular-nums" id="profile-gpa-display" th:text="${standing.formattedGpa}">3.80</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="label">Completed Credits</div>
+                        <div class="value tabular-nums" th:text="${standing.completedCredits + ' ECTS'}">41 ECTS</div>
+                    </div>
+                </div>
 
-            <div class="form-group">
-                <label for="letterGrade">Letter Grade</label>
-                <select id="letterGrade" name="letterGrade" class="form-control" required>
-                    <option value="">-- Select Grade --</option>
-                    <option th:each="g : ${supportedGrades}" th:value="${g}" th:text="${g}">A</option>
-                </select>
-            </div>
+                <form th:action="@{/profile/transcript/save}" method="post" id="transcript-form">
+                    <h3 class="sub-heading">Add or Update Completed Course</h3>
+                    <div class="form-group">
+                        <label for="courseId">Course</label>
+                        <select id="courseId" name="courseId" class="form-control" required>
+                            <option value="">-- Select Course --</option>
+                            <option th:each="c : ${allCourses}"
+                                    th:value="${c.id}"
+                                    th:text="${c.code + ' — ' + c.name + ' (' + c.credits + ' ECTS)'}">
+                                CS101 — Intro to Programming (5 ECTS)
+                            </option>
+                        </select>
+                    </div>
 
-            <div class="form-group">
-                <label for="semesterTaken">Semester Taken</label>
-                <input type="text"
-                       id="semesterTaken"
-                       name="semesterTaken"
-                       list="semesterOptionsList"
-                       class="form-control"
-                       placeholder="e.g. Fall 2024">
-                <datalist id="semesterOptionsList">
-                    <option th:each="sem : ${semesterOptions}" th:value="${sem}"></option>
-                </datalist>
-            </div>
+                    <div class="form-row-2">
+                        <div class="form-group">
+                            <label for="letterGrade">Letter Grade</label>
+                            <select id="letterGrade" name="letterGrade" class="form-control" required>
+                                <option value="">-- Select Grade --</option>
+                                <option th:each="g : ${supportedGrades}" th:value="${g}" th:text="${g}">A</option>
+                            </select>
+                        </div>
 
-            <button type="submit" class="btn-primary" id="save-transcript-btn">Save to Transcript</button>
-        </form>
+                        <div class="form-group">
+                            <label for="semesterTaken">Semester Taken</label>
+                            <input type="text"
+                                   id="semesterTaken"
+                                   name="semesterTaken"
+                                   list="semesterOptionsList"
+                                   class="form-control"
+                                   placeholder="e.g. Fall 2024">
+                            <datalist id="semesterOptionsList">
+                                <option th:each="sem : ${semesterOptions}" th:value="${sem}"></option>
+                            </datalist>
+                        </div>
+                    </div>
 
-        <form th:action="@{/profile/update}" method="post" class="form-section" id="profile-update-form">
-            <h3>Academic Preferences &amp; Career Goal</h3>
-            <div class="form-group">
-                <label for="currentSemester">Current Study Semester</label>
-                <select id="currentSemester" name="currentSemester" class="form-control">
-                    <option th:each="s : ${#numbers.sequence(1, 8)}"
-                            th:value="${s}"
-                            th:selected="${student.currentSemester == s}"
-                            th:text="${'Semester ' + s}">Semester 1</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label for="careerGoal">Target Career Track / Goal</label>
-                <input type="text"
-                       id="careerGoal"
-                       name="careerGoal"
-                       class="form-control"
-                       th:value="${student.careerGoal}"
-                       placeholder="e.g. Backend Software Engineer, AI/Data Scientist">
-            </div>
-            <button type="submit" class="btn-primary">Update Profile</button>
-        </form>
-    </section>
+                    <button type="submit" class="btn btn-brand w-full" id="save-transcript-btn">Save to Transcript</button>
+                </form>
 
-    <!-- Right Column: Completed Courses History Table -->
-    <section class="panel" aria-label="Completed Course History">
-        <h2 class="panel-title">
-            <span>📜 Completed Course History</span>
-            <span style="font-size: 0.825rem; color: #718096; font-weight: 600;"
-                  th:text="${#lists.size(completedCourses) + ' courses'}">8 courses</span>
-        </h2>
-
-        <div class="completed-table-wrapper" th:if="${!#lists.isEmpty(completedCourses)}">
-            <table class="completed-table" id="profile-completed-table">
-                <thead>
-                <tr>
-                    <th scope="col">Code</th>
-                    <th scope="col">Course</th>
-                    <th scope="col">Grade</th>
-                    <th scope="col">ECTS</th>
-                    <th scope="col">Semester</th>
-                    <th scope="col">Actions</th>
-                </tr>
-                </thead>
-                <tbody>
-                <tr th:each="course : ${completedCourses}"
-                    th:with="cid=${courseIdByCode[course.code]}">
-                    <td><strong th:text="${course.code}">CS101</strong></td>
-                    <td th:text="${course.name}">Introduction to Programming</td>
-                    <td><span class="grade-pill" th:text="${course.letterGrade}">A</span></td>
-                    <td th:text="${course.credits != null ? course.credits : 'Not recorded'}">5</td>
-                    <td th:text="${course.semesterTaken}">Fall 2024</td>
-                    <td>
-                        <div class="action-row" th:if="${cid != null}">
+                <form th:action="@{/profile/update}" method="post" class="form-section" id="profile-update-form">
+                    <h3 class="sub-heading">Academic Preferences &amp; Career Goal</h3>
+                    <div class="form-group">
+                        <label for="currentSemester">Current Study Semester</label>
+                        <select id="currentSemester" name="currentSemester" class="form-control">
+                            <option th:each="s : ${#numbers.sequence(1, 8)}"
+                                    th:value="${s}"
+                                    th:selected="${student.currentSemester == s}"
+                                    th:text="${'Semester ' + s}">Semester 1</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="careerGoal">Target Career Track / Goal</label>
+                        <input type="text"
+                               id="careerGoal"
+                               name="careerGoal"
+                               class="form-control"
+                               th:value="${student.careerGoal}"
+                               placeholder="e.g. Backend Software Engineer, AI/Data Scientist">
+                        <div class="preset-chips-row" id="profile-career-presets" th:if="${careerPresets != null}">
                             <button type="button"
-                                    class="btn-edit"
-                                    th:attr="data-course-id=${cid},data-grade=${course.letterGrade},data-semester=${course.semesterTaken}"
-                                    onclick="prefillTranscriptForm(this)">
-                                Edit
-                            </button>
-                            <form th:action="@{/profile/transcript/remove}" method="post" style="display:inline;">
-                                <input type="hidden" name="courseId" th:value="${cid}">
-                                <button type="submit" class="btn-delete" aria-label="Remove course">Remove</button>
-                            </form>
+                                    class="preset-chip"
+                                    th:each="preset : ${careerPresets}"
+                                    th:attr="data-goal=${preset}"
+                                    th:text="${preset}">Backend Software Engineer</button>
                         </div>
-                    </td>
-                </tr>
-                </tbody>
-            </table>
-        </div>
-
-        <div class="empty-state" th:if="${#lists.isEmpty(completedCourses)}">
-            <p>No completed courses in your transcript yet. Use the form on the left to add your completed courses and grades.</p>
-        </div>
-
-        <!-- Saved Plan Drafts Section (US-22) -->
-        <div id="profile-plan-drafts-section" class="form-section">
-            <h3 class="drafts-section-title">💾 Saved Plan Drafts</h3>
-            <div class="empty-state" th:if="${#lists.isEmpty(planDrafts)}">
-                <p>No saved plan drafts yet. Visit the Course Planner to save scenarios like "Safe plan" or "Ambitious plan".</p>
-            </div>
-            <ul class="profile-drafts-list" th:if="${!#lists.isEmpty(planDrafts)}">
-                <li class="profile-draft-card" th:each="draft : ${planDrafts}">
-                    <div class="profile-draft-info">
-                        <div class="profile-draft-header">
-                            <strong th:text="${draft.name}">Safe plan</strong>
-                            <span class="grade-pill" th:text="${draft.totalCredits + ' ECTS'}">20 ECTS</span>
-                            <span class="draft-strategy-tag" th:text="${draft.pacingStrategy}">BALANCED</span>
-                        </div>
-                        <p class="profile-draft-summary" th:text="${draft.cartCodesSummary}">CSS215, INF202</p>
                     </div>
-                    <div class="action-row">
-                        <form th:action="@{'/planner/drafts/' + ${draft.id} + '/load'}" method="post">
-                            <input type="hidden" name="redirect" value="/planner">
-                            <button type="submit" class="btn-edit">Load in Planner</button>
-                        </form>
-                        <form th:action="@{'/planner/drafts/' + ${draft.id} + '/delete'}" method="post">
-                            <input type="hidden" name="redirect" value="/profile">
-                            <button type="submit" class="btn-delete">Delete</button>
-                        </form>
-                    </div>
-                </li>
-            </ul>
-        </div>
-    </section>
-</main>
+                    <button type="submit" class="btn btn-secondary w-full">Update Profile</button>
+                </form>
+            </section>
 
+            <!-- Right Column: Completed Courses History & Drafts -->
+            <section class="panel" aria-label="Completed Course History">
+                <div class="panel-title">
+                    <span class="panel-title-group">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                        <span>Completed Course History</span>
+                    </span>
+                    <span class="count-pill tabular-nums" th:text="${#lists.size(completedCourses) + ' courses'}">8 courses</span>
+                </div>
+
+                <div class="history-filter-bar" th:if="${!#lists.isEmpty(completedCourses)}">
+                    <input type="text" id="transcript-search-input" class="form-control"
+                           placeholder="Filter completed courses by code, title, or semester…">
+                </div>
+
+                <div class="completed-table-wrapper" th:if="${!#lists.isEmpty(completedCourses)}">
+                    <table class="completed-table" id="profile-completed-table">
+                        <thead>
+                        <tr>
+                            <th scope="col">Code</th>
+                            <th scope="col">Course</th>
+                            <th scope="col">Grade</th>
+                            <th scope="col">ECTS</th>
+                            <th scope="col">Semester</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="course : ${completedCourses}"
+                            th:with="cid=${courseIdByCode[course.code]}"
+                            class="transcript-row">
+                            <td><strong class="mono code-cell" th:text="${course.code}">CS101</strong></td>
+                            <td th:text="${course.name}">Introduction to Programming</td>
+                            <td><span class="grade-pill tabular-nums" th:text="${course.letterGrade}">A</span></td>
+                            <td class="tabular-nums" th:text="${course.credits != null ? course.credits : 'Not recorded'}">5</td>
+                            <td th:text="${course.semesterTaken}">Fall 2024</td>
+                            <td>
+                                <div class="action-row" th:if="${cid != null}">
+                                    <button type="button"
+                                            class="btn-edit"
+                                            th:attr="data-course-id=${cid},data-grade=${course.letterGrade},data-semester=${course.semesterTaken}"
+                                            onclick="prefillTranscriptForm(this)">
+                                        Edit
+                                    </button>
+                                    <form th:action="@{/profile/transcript/remove}"
+                                          method="post"
+                                          style="display:inline;"
+                                          th:attr="data-confirm=${'Remove ' + course.code + ' from your completed transcript history?'}">
+                                        <input type="hidden" name="courseId" th:value="${cid}">
+                                        <button type="submit" class="btn-delete" aria-label="Remove course">Remove</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="empty-state" th:if="${#lists.isEmpty(completedCourses)}">
+                    <p>No completed courses in your transcript yet. Use the form on the left to add your completed courses and grades.</p>
+                </div>
+
+                <!-- Saved Plan Drafts Section (US-22) -->
+                <div id="profile-plan-drafts-section" class="form-section">
+                    <h3 class="sub-heading">Saved Plan Drafts</h3>
+                    <div class="empty-state" th:if="${#lists.isEmpty(planDrafts)}">
+                        <p>No saved plan drafts yet. Visit the Course Planner to save scenarios like "Safe plan" or "Ambitious plan".</p>
+                    </div>
+                    <ul class="profile-drafts-list" th:if="${!#lists.isEmpty(planDrafts)}">
+                        <li class="profile-draft-card" th:each="draft : ${planDrafts}">
+                            <div class="profile-draft-info">
+                                <div class="profile-draft-header">
+                                    <strong th:text="${draft.name}">Safe plan</strong>
+                                    <span class="grade-pill tabular-nums" th:text="${draft.totalCredits + ' ECTS'}">20 ECTS</span>
+                                    <span class="draft-strategy-tag" th:text="${draft.pacingStrategy}">BALANCED</span>
+                                </div>
+                                <p class="profile-draft-summary" th:text="${draft.cartCodesSummary}">CSS215, INF202</p>
+                            </div>
+                            <div class="action-row">
+                                <form th:action="@{'/planner/drafts/' + ${draft.id} + '/load'}" method="post">
+                                    <input type="hidden" name="redirect" value="/planner">
+                                    <button type="submit" class="btn-edit">Load in Planner</button>
+                                </form>
+                                <form th:action="@{'/planner/drafts/' + ${draft.id} + '/delete'}"
+                                      method="post"
+                                      th:attr="data-confirm=${'Delete saved plan draft &quot;' + draft.name + '&quot;?'}">
+                                    <input type="hidden" name="redirect" value="/profile">
+                                    <button type="submit" class="btn-delete">Delete</button>
+                                </form>
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+
+<div th:replace="~{fragments/shell :: overlays}"></div>
 <div th:replace="~{fragments/copilot :: copilotWidget}"></div>
 
 </body>
 </html>
-

@@ -127,7 +127,7 @@ class SecurityConfigTest {
                         .param("studentId", "240103000")
                         .param("password", "Student123!@#"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/planner"))
+                .andExpect(redirectedUrl("/dashboard"))
                 .andReturn();
 
         MockHttpSession session = (MockHttpSession) loginResult.getRequest().getSession(false);
@@ -136,7 +136,7 @@ class SecurityConfigTest {
         mockMvc.perform(get("/dashboard").session(session))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get("/logout").session(session))
+        mockMvc.perform(post("/logout").session(session).with(csrf()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/login"));
 

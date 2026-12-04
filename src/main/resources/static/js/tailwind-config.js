@@ -7,19 +7,22 @@
             extend: {
                 colors: {
                     sdu: {
-                        bg: '#f0f4f8',
-                        primary: '#4c6ef5',
-                        primaryDark: '#3b5bdb',
-                        surface: '#ffffff',
-                        slate: '#1a202c',
-                        muted: '#718096'
+                        bg: '#FAFAFB',
+                        primary: '#1E40AF',
+                        primaryDark: '#1E3A8A',
+                        surface: '#FFFFFF',
+                        slate: '#0F172A',
+                        muted: '#64748B',
+                        aiStart: '#4F46E5',
+                        aiEnd: '#7C3AED'
                     }
                 },
                 fontFamily: {
-                    sans: ['Segoe UI', 'system-ui', '-apple-system', 'sans-serif']
+                    sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'system-ui', 'sans-serif'],
+                    mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace']
                 },
                 borderRadius: {
-                    card: '0.75rem'
+                    card: '0.875rem'
                 }
             }
         }

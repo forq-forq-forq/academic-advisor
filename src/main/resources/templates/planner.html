@@ -3,15 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Course Planner — Academic Advisor</title>
+    <title>Course Planner — SDU Academic Advisor</title>
     <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
+    <script th:src="@{/js/theme-init.js}"></script>
     <link rel="stylesheet" th:href="@{/css/common.css}">
     <link rel="stylesheet" th:href="@{/css/tailwind-utilities.css}">
+    <link rel="stylesheet" th:href="@{/css/shell.css}">
     <link rel="stylesheet" th:href="@{/css/planner.css}">
     <link rel="stylesheet" th:href="@{/css/copilot.css}">
     <script th:src="@{/js/tailwind-config.js}" defer></script>
     <script th:src="@{/js/common.js}" defer></script>
+    <script th:src="@{/js/shell.js}" defer></script>
     <script th:src="@{/js/planner.js}" defer></script>
     <script th:src="@{/js/copilot.js}" defer></script>
 </head>
@@ -20,571 +23,564 @@
     <span class="js-completed-code" th:each="code : ${completedCourseCodes}" th:data-code="${code}"></span>
 </div>
 
-<header>
-    <div class="brand">
-        <h1>🎓 Academic Advisor</h1>
-        <nav class="nav-links">
-            <a th:href="@{/dashboard}">Dashboard</a>
-            <a th:href="@{/planner}" class="active">Planner</a>
-            <a th:href="@{/gpa}">GPA Planner</a>
-            <a th:href="@{/profile}">Transcript</a>
-            <a th:href="@{/faq}">FAQ</a>
-        </nav>
-    </div>
-    <div class="user-actions">
-        <span class="student-info">
-            <span th:text="${student.name}">Student</span>
-            &nbsp;·&nbsp;
-            <span th:text="${student.studentId}">ID</span>
-        </span>
-        <a class="logout" th:href="@{/logout}">Log out</a>
-    </div>
-</header>
+<div class="app-shell">
+    <div th:replace="~{fragments/shell :: sidebar('planner', ${student})}"></div>
 
-<main id="planner-main">
-    <!-- Top Workspace Toolbar with Slide-Out Catalog Toggle (US-15) -->
-    <div class="planner-toolbar">
-        <div class="planner-toolbar-title">
-            <h2>Course Planner</h2>
-            <span class="planner-toolbar-subtitle">Plan your semester cart and search the university course catalog</span>
-        </div>
-        <div class="planner-toolbar-actions">
-            <div class="planner-view-tabs" role="tablist" aria-label="Planner Views">
-                <button type="button"
-                        id="tab-cart-view"
-                        class="btn-view-tab active"
-                        role="tab"
-                        aria-selected="true"
-                        onclick="switchPlannerView('cart')">
-                    🛒 Semester Cart
-                </button>
-                <button type="button"
-                        id="tab-roadmap-view"
-                        class="btn-view-tab"
-                        role="tab"
-                        aria-selected="false"
-                        onclick="switchPlannerView('roadmap')">
-                    🗓️ 8-Semester Roadmap
-                </button>
-            </div>
-            <button type="button"
-                    id="btn-toggle-catalog-drawer"
-                    class="btn-toggle-drawer active"
-                    aria-controls="catalog-drawer"
-                    aria-expanded="true"
-                    onclick="toggleCatalogDrawer()">
-                ≡ Course Catalog
-            </button>
-        </div>
-    </div>
+    <div class="app-main-wrap">
+        <div th:replace="~{fragments/shell :: topbar('Course Planner', 'Plan your semester cart, validate prerequisites, and map all 8 semesters')}"></div>
 
-    <!-- Prerequisite / Cart Error Notification Banner (US-12) -->
-    <div id="planner-alert" class="planner-alert" style="display: none;" role="alert">
-        <div class="alert-content">
-            <span class="alert-icon">⚠️</span>
-            <span id="planner-alert-msg" class="alert-message"></span>
-        </div>
-        <button type="button" class="btn-close-alert" onclick="hideAlert()" aria-label="Close">×</button>
-    </div>
-
-    <!-- Left Column Workspace: Cart View + 8-Semester Roadmap View -->
-    <div class="planner-workspace-column">
-        <!-- Left Column: Semester Cart (US-11) -->
-        <section id="cart-panel-section" class="panel cart-panel" aria-label="Semester Cart">
-        <div class="cart-header">
-            <h2 class="cart-title">
-                🛒 Your Semester Cart
-            </h2>
-            <div class="cart-actions">
-                <button type="button"
-                        id="btn-ai-build-plan"
-                        class="btn-copy-codes"
-                        onclick="window.openCopilotWithPrompt && window.openCopilotWithPrompt('Build my next semester', true)"
-                        title="Generate a balanced semester plan with AI Copilot">
-                    ✨ AI Build Plan
-                </button>
-                <button type="button"
-                        id="btn-enroll-cart"
-                        class="btn-enroll-cart"
-                        onclick="enrollCart()"
-                        th:disabled="${cart.empty}"
-                        title="Подтвердить выбранные предметы — они отобразятся на Dashboard как принятые курсы семестра">
-                    ✅ Принять курсы
-                </button>
-                <button type="button"
-                        id="btn-copy-codes"
-                        class="btn-copy-codes"
-                        onclick="copyCartCodes()"
-                        th:disabled="${cart.empty}"
-                        th:attr="data-codes=${cart.formattedCodes}"
-                        title="Copy course codes to clipboard">
-                    📋 Copy Codes
-                </button>
-                <a th:href="@{/planner/export/pdf(scope='all')}"
-                   id="btn-export-pdf"
-                   class="btn-copy-codes btn-export-pdf"
-                   title="Export semester plan and 4-year roadmap as PDF">
-                    📄 Export PDF
-                </a>
-                <div class="credit-counter" id="credit-counter" th:classappend="${cart.exceedsLimit ? 'limit-exceeded' : ''}">
-                    <span id="current-credits" th:text="${cart.totalCredits}">0</span> /
-                    <span id="max-credits" th:text="${cart.maxCredits}">40</span> ECTS
+        <main id="planner-main" class="app-content planner-grid-main">
+            <!-- Top Workspace Toolbar (US-15, US-18) -->
+            <div class="planner-toolbar">
+                <div class="planner-toolbar-title">
+                    <h2>Course Planner</h2>
+                    <span class="planner-toolbar-subtitle">Build a prerequisite-valid semester cart or organize your 4-year roadmap</span>
                 </div>
-            </div>
-        </div>
-
-        <!-- Maximum Credit Limit Warning (US-14) -->
-        <div id="credit-limit-warning"
-             class="credit-limit-warning"
-             th:style="${cart.exceedsLimit ? 'display: flex;' : 'display: none;'}"
-             role="alert">
-            <span class="warning-icon">⚠️</span>
-            <div class="warning-text">
-                <strong>Maximum Credit Limit Exceeded!</strong>
-                <span id="credit-limit-warning-msg"
-                      th:text="${cart.limitWarning}">
-                    Credit limit exceeded: You have selected 42 ECTS, which exceeds the maximum limit of 40 ECTS.
-                </span>
-                <span class="warning-subtext">Overload registration requires approval from your academic advisor.</span>
-            </div>
-        </div>
-
-        <!-- Workload Balance Indicator -->
-        <div class="workload-section">
-            <div class="workload-header">
-                <span>Workload Balance</span>
-                <span id="workload-badge"
-                      class="workload-badge"
-                      th:classappend="'state-' + ${#strings.toLowerCase(cart.workloadState)}"
-                      th:text="${cart.workloadState}">Light</span>
-            </div>
-            <div class="progress-track" role="progressbar"
-                 aria-valuemin="0"
-                 th:aria-valuemax="${cart.maxCredits}"
-                 th:aria-valuenow="${cart.totalCredits}">
-                <div id="progress-bar"
-                     class="progress-bar"
-                     th:classappend="'bar-' + ${cart.workloadColor}"
-                     th:style="'width: ' + (${cart.maxCredits > 0 ? (cart.totalCredits * 100.0 / cart.maxCredits) : 0}) + '%;'">
-                </div>
-            </div>
-            <div class="workload-limits">
-                <span>0 ECTS (Light)</span>
-                <span>15 ECTS (Balanced)</span>
-                <span>30+ ECTS (Overload)</span>
-            </div>
-        </div>
-
-        <!-- Empty Cart Placeholder (AC 5) -->
-        <div id="cart-placeholder"
-             class="cart-placeholder"
-             th:style="${cart.empty ? 'display: block;' : 'display: none;'}">
-            No courses added yet. Ask the AI advisor or browse the catalog.
-        </div>
-
-        <!-- Cart Items List (AC 1) -->
-        <ul id="cart-items-list"
-            class="cart-items"
-            th:style="${cart.empty ? 'display: none;' : 'display: flex;'}">
-            <li class="cart-item"
-                th:each="item : ${cart.items}"
-                th:id="'cart-item-' + ${item.courseId}">
-                <div class="item-info">
-                    <div class="item-code-credits">
-                        <span class="course-code" th:text="${item.code}">CS201</span>
-                        <span class="credit-tag" th:text="${item.credits + ' ECTS'}">3 ECTS</span>
+                <div class="planner-toolbar-actions">
+                    <div class="planner-view-tabs" role="tablist" aria-label="Planner Views">
+                        <button type="button"
+                                id="tab-cart-view"
+                                class="btn-view-tab active"
+                                role="tab"
+                                aria-selected="true"
+                                onclick="switchPlannerView('cart')">
+                            Semester Cart
+                        </button>
+                        <button type="button"
+                                id="tab-roadmap-view"
+                                class="btn-view-tab"
+                                role="tab"
+                                aria-selected="false"
+                                onclick="switchPlannerView('roadmap')">
+                            8-Semester Roadmap
+                        </button>
                     </div>
-                    <span class="course-name" th:text="${item.name}">Course Name</span>
-                </div>
-                <button type="button"
-                        class="btn-remove"
-                        th:attr="data-course-id=${item.courseId}"
-                        onclick="removeCourse(this.getAttribute('data-course-id'))"
-                        aria-label="Remove course">×</button>
-            </li>
-        </ul>
-
-        <!-- Confirmed / Currently Enrolled Courses Section (Принятые курсы с возможностью отмены) -->
-        <div class="planner-enrolled-section" id="planner-enrolled-section">
-            <div class="planner-enrolled-header">
-                <h3 class="planner-enrolled-title">
-                    📚 Принятые курсы семестра (Enrolled)
-                </h3>
-                <div class="planner-enrolled-actions">
-                    <span class="enrolled-credit-pill" id="planner-enrolled-credits"
-                          th:text="${(enrolledCredits != null ? enrolledCredits : 0) + ' ECTS'}">0 ECTS</span>
                     <button type="button"
-                            id="btn-return-to-cart"
-                            class="btn-return-cart"
-                            onclick="returnEnrolledToCart()"
-                            th:style="${#lists.isEmpty(enrolledCourses) ? 'display: none;' : 'display: inline-block;'}"
-                            title="Вернуть все принятые курсы обратно в корзину для изменения">
-                        ✏️ Изменить выбор (в корзину)
+                            id="btn-toggle-catalog-drawer"
+                            class="btn-toggle-drawer active"
+                            aria-controls="catalog-drawer"
+                            aria-expanded="true"
+                            onclick="toggleCatalogDrawer()">
+                        Hide Catalog
                     </button>
                 </div>
             </div>
 
-            <div id="planner-enrolled-empty"
-                 class="cart-placeholder"
-                 th:style="${#lists.isEmpty(enrolledCourses) ? 'display: block;' : 'display: none;'}">
-                Пока нет принятых курсов. Добавьте предметы в корзину выше и нажмите «✅ Принять курсы».
+            <!-- Prerequisite / Cart Notification Banner (US-12) -->
+            <div id="planner-alert" class="planner-alert" style="display: none;" role="alert">
+                <div class="alert-content">
+                    <svg class="alert-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+                    <span id="planner-alert-msg" class="alert-message"></span>
+                </div>
+                <button type="button" class="btn-close-alert" onclick="hideAlert()" aria-label="Close">×</button>
             </div>
 
-            <ul id="planner-enrolled-list"
-                class="cart-items"
-                th:style="${#lists.isEmpty(enrolledCourses) ? 'display: none;' : 'display: flex;'}">
-                <li class="cart-item"
-                    th:each="enrolled : ${enrolledCourses}"
-                    th:id="'enrolled-item-' + ${enrolled.id}">
-                    <div class="item-info">
-                        <div class="item-code-credits">
-                            <span class="course-code" th:text="${enrolled.code}">MAT251</span>
-                            <span class="credit-tag" th:text="${enrolled.formattedCredits}">5 ECTS</span>
-                            <span class="badge-enrolled">Принят ✓</span>
+            <!-- Left Column Workspace: Cart View + 8-Semester Roadmap View -->
+            <div class="planner-workspace-column">
+                <!-- Semester Cart Panel (US-11) -->
+                <section id="cart-panel-section" class="panel cart-panel" aria-label="Semester Cart">
+                    <div class="cart-header">
+                        <h2 class="cart-title">Your Semester Cart</h2>
+                        <div class="cart-actions">
+                            <button type="button"
+                                    id="btn-ai-build-plan"
+                                    class="btn btn-ai btn-sm"
+                                    onclick="window.openCopilotWithPrompt && window.openCopilotWithPrompt('Build my next semester', true)"
+                                    title="Generate a balanced semester plan with AI Copilot">
+                                AI Build Plan
+                            </button>
+                            <button type="button"
+                                    id="btn-enroll-cart"
+                                    class="btn-enroll-cart"
+                                    onclick="enrollCart()"
+                                    th:disabled="${cart.empty}"
+                                    title="Confirm staged courses to move them into Currently Enrolled Courses">
+                                Confirm Enrollment
+                            </button>
+                            <button type="button"
+                                    id="btn-copy-codes"
+                                    class="btn-copy-codes"
+                                    onclick="copyCartCodes()"
+                                    th:disabled="${cart.empty}"
+                                    th:attr="data-codes=${cart.formattedCodes}"
+                                    title="Copy course codes to clipboard">
+                                Copy Codes
+                            </button>
+                            <a th:href="@{/planner/export/pdf(scope='all')}"
+                               id="btn-export-pdf"
+                               class="btn-copy-codes btn-export-pdf"
+                               title="Export semester plan and 4-year roadmap as PDF">
+                                Export PDF
+                            </a>
+                            <div class="credit-counter tabular-nums" id="credit-counter" th:classappend="${cart.exceedsLimit ? 'limit-exceeded' : ''}">
+                                <span id="current-credits" th:text="${cart.totalCredits}">0</span> /
+                                <span id="max-credits" th:text="${cart.maxCredits}">40</span> ECTS
+                            </div>
                         </div>
-                        <span class="course-name" th:text="${enrolled.name}">Course Name</span>
                     </div>
-                    <button type="button"
-                            class="btn-cancel-enrolled"
-                            th:attr="data-course-id=${enrolled.id}"
-                            onclick="cancelEnrolledCourse(this.getAttribute('data-course-id'))"
-                            title="Отменить принятый курс">
-                        ↩️ Отменить
-                    </button>
-                </li>
-            </ul>
-        </div>
 
-        <!-- Saved Plan Drafts Panel (US-22) -->
-        <div id="plan-drafts-panel" class="plan-drafts-panel">
-            <div class="planner-enrolled-header">
-                <h3 class="planner-enrolled-title">💾 Saved Plan Drafts</h3>
-                <div class="draft-presets">
-                    <button type="button" class="filter-chip" onclick="setDraftName('Safe plan')">Safe plan</button>
-                    <button type="button" class="filter-chip" onclick="setDraftName('Ambitious plan')">Ambitious plan</button>
-                </div>
-            </div>
-            <div class="draft-save-row">
-                <input type="text"
-                       id="draft-name-input"
-                       class="catalog-search"
-                       placeholder="Draft name (e.g. Safe plan, Ambitious plan)...">
-                <button type="button"
-                        id="btn-save-draft"
-                        class="btn-apply-pacing"
-                        onclick="savePlanDraft()">💾 Save Draft</button>
-            </div>
-            <div id="saved-drafts-empty"
-                 class="cart-placeholder draft-empty-box"
-                 th:style="${#lists.isEmpty(planDrafts) ? 'display: block;' : 'display: none;'}">
-                No saved drafts yet. Save your current cart &amp; roadmap as "Safe plan" or "Ambitious plan".
-            </div>
-            <ul id="saved-drafts-list"
-                class="cart-items"
-                th:style="${#lists.isEmpty(planDrafts) ? 'display: none;' : 'display: flex;'}">
-                <li class="cart-item draft-item"
-                    th:each="draft : ${planDrafts}"
-                    th:id="'draft-item-' + ${draft.id}">
-                    <div class="item-info">
-                        <div class="item-code-credits">
-                            <span class="course-code" th:text="${draft.name}">Safe plan</span>
-                            <span class="credit-tag" th:text="${draft.totalCredits + ' ECTS'}">20 ECTS</span>
-                            <span class="badge-type" th:text="${draft.pacingStrategy}">BALANCED</span>
+                    <!-- Maximum Credit Limit Warning (US-14) -->
+                    <div id="credit-limit-warning"
+                         class="credit-limit-warning"
+                         th:style="${cart.exceedsLimit ? 'display: flex;' : 'display: none;'}"
+                         role="alert">
+                        <svg class="alert-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+                        <div class="warning-text">
+                            <strong>Maximum Credit Limit Exceeded!</strong>
+                            <span id="credit-limit-warning-msg" th:text="${cart.limitWarning}">
+                                Credit limit exceeded: You have selected 42 ECTS, which exceeds the maximum limit of 40 ECTS.
+                            </span>
+                            <span class="warning-subtext">Overload registration requires approval from your academic advisor.</span>
                         </div>
-                        <span class="course-name" th:text="${draft.cartCodesSummary}">CSS215, INF202</span>
                     </div>
-                    <div class="draft-item-actions">
-                        <button type="button"
-                                class="btn-course-details"
-                                th:attr="data-draft-id=${draft.id}"
-                                onclick="loadPlanDraft(this.getAttribute('data-draft-id'))">Load</button>
-                        <button type="button"
-                                class="btn-cancel-enrolled"
-                                th:attr="data-draft-id=${draft.id}"
-                                onclick="deletePlanDraft(this.getAttribute('data-draft-id'))">Delete</button>
-                    </div>
-                </li>
-            </ul>
-        </div>
-    </section>
 
-        <!-- Multi-Year 8-Semester Interactive Roadmap Board (US-18) -->
-        <section id="roadmap-board-section" class="panel roadmap-panel" aria-label="8-Semester Degree Roadmap" style="display: none;">
-            <div class="roadmap-header">
-                <div>
-                    <h2 class="cart-title">🗓️ 4-Year Degree Roadmap (8 Semesters)</h2>
-                    <p class="roadmap-subtitle">
-                        Drag &amp; drop courses between semesters (<span id="roadmap-total-credits" th:text="${roadmap.totalCredits}">0</span> ECTS across
-                        <span id="roadmap-total-courses" th:text="${roadmap.totalCourses}">0</span> courses)
-                    </p>
-                </div>
-                <div id="roadmap-validation-bar" class="roadmap-validation-bar">
-                    <span id="roadmap-prereq-conflicts"
-                          class="validation-pill"
-                          th:classappend="${roadmap.prerequisiteConflictCount > 0 ? 'pill-danger' : 'pill-ok'}"
-                          th:text="${roadmap.prerequisiteConflictCount > 0 ? ('⚠️ ' + roadmap.prerequisiteConflictCount + ' Prereq Conflict(s)') : '✓ Prereqs Valid'}">
-                        ✓ Prereqs Valid
-                    </span>
-                    <span id="roadmap-overload-count"
-                          class="validation-pill"
-                          th:classappend="${roadmap.overloadedSemesterCount > 0 ? 'pill-warn' : 'pill-ok'}"
-                          th:text="${roadmap.overloadedSemesterCount > 0 ? ('⚠️ ' + roadmap.overloadedSemesterCount + ' Overloaded Semester(s)') : '✓ Load ≤ 30 ECTS'}">
-                        ✓ Load ≤ 30 ECTS
-                    </span>
-                    <span id="roadmap-season-conflicts"
-                          class="validation-pill"
-                          th:classappend="${roadmap.seasonConflictCount > 0 ? 'pill-warn' : 'pill-ok'}"
-                          th:text="${roadmap.seasonConflictCount > 0 ? ('⚠️ ' + roadmap.seasonConflictCount + ' Season Mismatch(es)') : '✓ Seasons Compatible'}">
-                        ✓ Seasons Compatible
-                    </span>
-                    <a th:href="@{/planner/export/pdf(scope='roadmap')}"
-                       id="btn-export-roadmap-pdf"
-                       class="btn-copy-codes btn-export-pdf"
-                       title="Download 4-year roadmap as PDF">
-                        📄 Export Roadmap PDF
-                    </a>
-                </div>
-            </div>
-
-            <!-- AI Pacing Strategy Selector (US-20) -->
-            <div id="roadmap-pacing-controls" class="roadmap-pacing-controls">
-                <div class="pacing-selector-group">
-                    <label for="pacing-strategy-select" class="pacing-label">Pacing Strategy:</label>
-                    <select id="pacing-strategy-select" class="catalog-select pacing-select">
-                        <option value="BALANCED" th:selected="${roadmap.activePacingStrategy == 'BALANCED'}">Balanced 4 years</option>
-                        <option value="FAST_TRACK" th:selected="${roadmap.activePacingStrategy == 'FAST_TRACK'}">Fast-track: light 4th year for internship</option>
-                    </select>
-                    <button type="button"
-                            id="btn-apply-pacing"
-                            class="btn-apply-pacing"
-                            onclick="applyRoadmapPacing()">✨ Rearrange Roadmap</button>
-                </div>
-                <p id="roadmap-pacing-summary" class="roadmap-pacing-summary" th:text="${roadmap.pacingSummary}">
-                    Balanced 4-year distribution aligned with your curriculum.
-                </p>
-            </div>
-
-            <div id="roadmap-grid" class="roadmap-grid">
-                <div class="roadmap-semester-col"
-                     th:each="sem : ${roadmap.semesters}"
-                     th:id="'roadmap-semester-' + ${sem.semester}"
-                     th:attr="data-semester=${sem.semester},data-season=${sem.season}"
-                     th:classappend="${sem.overloaded ? 'semester-overloaded' : ''}"
-                     ondragover="handleRoadmapDragOver(event)"
-                     ondragleave="handleRoadmapDragLeave(event)"
-                     ondrop="handleRoadmapDrop(event)">
-                    <div class="roadmap-semester-header">
-                        <div>
-                            <h3 class="roadmap-sem-title" th:text="${sem.title}">Semester 1 (Fall)</h3>
-                            <span class="roadmap-sem-load"
-                                  th:classappend="'state-' + ${#strings.toLowerCase(sem.workloadState)}"
-                                  th:text="${sem.workloadState}">Balanced</span>
-                            <span th:if="${sem.overloaded}" class="badge-overload-warning">⚠️ Overload (&gt;30 ECTS)</span>
+                    <!-- Workload Balance Indicator -->
+                    <div class="workload-section">
+                        <div class="workload-header">
+                            <span>Workload Balance</span>
+                            <span id="workload-badge"
+                                  class="workload-badge"
+                                  th:classappend="'state-' + ${#strings.toLowerCase(cart.workloadState)}"
+                                  th:text="${cart.workloadState}">Light</span>
                         </div>
-                        <span class="roadmap-sem-credits" th:text="${sem.totalCredits + ' ECTS'}">0 ECTS</span>
+                        <div class="progress-track" role="progressbar"
+                             aria-valuemin="0"
+                             th:aria-valuemax="${cart.maxCredits}"
+                             th:aria-valuenow="${cart.totalCredits}">
+                            <div id="progress-bar"
+                                 class="progress-bar"
+                                 th:classappend="'bar-' + ${cart.workloadColor}"
+                                 th:style="'width: ' + (${cart.maxCredits > 0 ? (cart.totalCredits * 100.0 / cart.maxCredits) : 0}) + '%;'">
+                            </div>
+                        </div>
+                        <div class="workload-limits">
+                            <span>0–14 ECTS (Light)</span>
+                            <span>15–30 ECTS (Balanced)</span>
+                            <span>31–40 ECTS (Overload)</span>
+                        </div>
                     </div>
 
-                    <div class="roadmap-semester-cards">
-                        <div class="roadmap-course-card"
-                             th:each="card : ${sem.courses}"
-                             th:id="'roadmap-card-' + ${card.courseId}"
-                             th:classappend="${(card.prerequisiteViolation ? 'card-prereq-violation ' : '') + (card.seasonMismatch ? 'card-season-mismatch' : '')}"
-                             draggable="true"
-                             ondragstart="handleRoadmapDragStart(event)"
-                             th:attr="data-course-id=${card.courseId},data-semester=${sem.semester},data-season-mismatch=${card.seasonMismatch}">
-                            <div class="roadmap-card-top">
-                                <span class="course-code" th:text="${card.code}">CSS105</span>
-                                <span class="credit-tag" th:text="${card.credits + ' ECTS'}">5 ECTS</span>
+                    <!-- Empty Cart Placeholder -->
+                    <div id="cart-placeholder"
+                         class="cart-placeholder"
+                         th:style="${cart.empty ? 'display: block;' : 'display: none;'}">
+                        No courses added yet. Ask the AI advisor or browse the catalog.
+                    </div>
+
+                    <!-- Cart Items List -->
+                    <ul id="cart-items-list"
+                        class="cart-items"
+                        th:style="${cart.empty ? 'display: none;' : 'display: flex;'}">
+                        <li class="cart-item"
+                            th:each="item : ${cart.items}"
+                            th:id="'cart-item-' + ${item.courseId}">
+                            <div class="item-info">
+                                <div class="item-code-credits">
+                                    <span class="course-code mono" th:text="${item.code}">CSS215</span>
+                                    <span class="credit-tag tabular-nums" th:text="${item.credits + ' ECTS'}">5 ECTS</span>
+                                </div>
+                                <span class="course-name" th:text="${item.name}">Course Name</span>
                             </div>
-                            <div class="roadmap-card-name" th:text="${card.name}">Fundamentals of Programming</div>
-                            <div class="roadmap-card-badges">
-                                <span class="badge-type" th:text="${card.category}">CORE</span>
-                                <span class="badge-season"
-                                      th:text="${card.season == 'FALL' ? 'Fall Only' : (card.season == 'SPRING' ? 'Spring Only' : 'Fall/Spring')}">Fall Only</span>
-                                <span class="roadmap-status-badge"
-                                      th:classappend="'status-' + ${#strings.toLowerCase(card.status)}"
-                                      th:text="${card.status}">PLANNED</span>
-                            </div>
-                            <div th:if="${card.prerequisiteViolation}" class="badge-roadmap-violation">
-                                ⚠️ Missing/out-of-order prereq: <span th:text="${#strings.listJoin(card.violatedPrerequisites, ', ')}"></span>
-                            </div>
-                            <div th:if="${card.seasonMismatch}" class="badge-season-conflict" th:text="${'🗓️ ' + card.seasonWarning}">
-                                🗓️ Season mismatch
-                            </div>
-                            <div class="roadmap-card-actions">
+                            <button type="button"
+                                    class="btn-remove"
+                                    th:attr="data-course-id=${item.courseId}"
+                                    onclick="removeCourse(this.getAttribute('data-course-id'))"
+                                    aria-label="Remove course">×</button>
+                        </li>
+                    </ul>
+
+                    <!-- Confirmed / Currently Enrolled Courses Section -->
+                    <div class="planner-enrolled-section" id="planner-enrolled-section">
+                        <div class="planner-enrolled-header">
+                            <h3 class="planner-enrolled-title">Currently Enrolled Courses</h3>
+                            <div class="planner-enrolled-actions">
+                                <span class="enrolled-credit-pill tabular-nums" id="planner-enrolled-credits"
+                                      th:text="${(enrolledCredits != null ? enrolledCredits : 0) + ' ECTS'}">0 ECTS</span>
                                 <button type="button"
-                                        class="btn-course-details"
-                                        th:attr="data-course-id=${card.courseId}"
-                                        onclick="openCourseDetailModal(this.getAttribute('data-course-id'))">Details</button>
-                                <div class="roadmap-card-move-controls" th:if="${card.status != 'COMPLETED'}">
-                                    <select class="roadmap-move-select"
-                                            aria-label="Move course to semester"
-                                            th:attr="data-course-id=${card.courseId}"
-                                            onchange="moveRoadmapCourse(this.getAttribute('data-course-id'), this.value)">
-                                        <option th:each="s : ${#numbers.sequence(1, 8)}"
-                                                th:value="${s}"
-                                                th:selected="${s == sem.semester}"
-                                                th:text="${'Sem ' + s}">Sem 1</option>
-                                    </select>
+                                        id="btn-return-to-cart"
+                                        class="btn-return-cart"
+                                        onclick="returnEnrolledToCart()"
+                                        th:style="${#lists.isEmpty(enrolledCourses) ? 'display: none;' : 'display: inline-flex;'}"
+                                        title="Return all enrolled courses back to your Semester Cart for editing">
+                                    Edit Selection
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="planner-enrolled-empty"
+                             class="cart-placeholder"
+                             th:style="${#lists.isEmpty(enrolledCourses) ? 'display: block;' : 'display: none;'}">
+                            No enrolled courses yet. Add courses to your cart above and click Confirm Enrollment.
+                        </div>
+
+                        <ul id="planner-enrolled-list"
+                            class="cart-items"
+                            th:style="${#lists.isEmpty(enrolledCourses) ? 'display: none;' : 'display: flex;'}">
+                            <li class="cart-item"
+                                th:each="enrolled : ${enrolledCourses}"
+                                th:id="'enrolled-item-' + ${enrolled.id}">
+                                <div class="item-info">
+                                    <div class="item-code-credits">
+                                        <span class="course-code mono" th:text="${enrolled.code}">MAT251</span>
+                                        <span class="credit-tag tabular-nums" th:text="${enrolled.formattedCredits}">5 ECTS</span>
+                                        <span class="badge-enrolled">Enrolled</span>
+                                    </div>
+                                    <span class="course-name" th:text="${enrolled.name}">Course Name</span>
+                                </div>
+                                <button type="button"
+                                        class="btn-cancel-enrolled"
+                                        th:attr="data-course-id=${enrolled.id}"
+                                        onclick="cancelEnrolledCourse(this.getAttribute('data-course-id'))"
+                                        title="Drop enrolled course">
+                                    Drop
+                                </button>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <!-- Saved Plan Drafts Panel (US-22) -->
+                    <div id="plan-drafts-panel" class="plan-drafts-panel">
+                        <div class="planner-enrolled-header">
+                            <h3 class="planner-enrolled-title">Saved Plan Drafts</h3>
+                            <div class="draft-presets">
+                                <button type="button" class="filter-chip" onclick="setDraftName('Safe plan')">Safe plan</button>
+                                <button type="button" class="filter-chip" onclick="setDraftName('Ambitious plan')">Ambitious plan</button>
+                            </div>
+                        </div>
+                        <div class="draft-save-row">
+                            <input type="text"
+                                   id="draft-name-input"
+                                   class="catalog-search"
+                                   placeholder="Draft name (e.g. Safe plan, Ambitious plan)…">
+                            <button type="button"
+                                    id="btn-save-draft"
+                                    class="btn btn-brand btn-sm"
+                                    onclick="savePlanDraft()">Save Draft</button>
+                        </div>
+                        <div id="saved-drafts-empty"
+                             class="cart-placeholder draft-empty-box"
+                             th:style="${#lists.isEmpty(planDrafts) ? 'display: block;' : 'display: none;'}">
+                            No saved drafts yet. Save your current cart &amp; roadmap as "Safe plan" or "Ambitious plan".
+                        </div>
+                        <ul id="saved-drafts-list"
+                            class="cart-items"
+                            th:style="${#lists.isEmpty(planDrafts) ? 'display: none;' : 'display: flex;'}">
+                            <li class="cart-item draft-item"
+                                th:each="draft : ${planDrafts}"
+                                th:id="'draft-item-' + ${draft.id}">
+                                <div class="item-info">
+                                    <div class="item-code-credits">
+                                        <span class="course-code" th:text="${draft.name}">Safe plan</span>
+                                        <span class="credit-tag tabular-nums" th:text="${draft.totalCredits + ' ECTS'}">20 ECTS</span>
+                                        <span class="badge-type" th:text="${draft.pacingStrategy}">BALANCED</span>
+                                    </div>
+                                    <span class="course-name" th:text="${draft.cartCodesSummary}">CSS215, INF202</span>
+                                </div>
+                                <div class="draft-item-actions">
                                     <button type="button"
-                                            class="btn-roadmap-remove"
-                                            title="Remove from roadmap"
-                                            th:attr="data-course-id=${card.courseId}"
-                                            onclick="removeRoadmapCourse(this.getAttribute('data-course-id'))">×</button>
+                                            class="btn-course-details"
+                                            th:attr="data-draft-id=${draft.id}"
+                                            onclick="loadPlanDraft(this.getAttribute('data-draft-id'))">Load</button>
+                                    <button type="button"
+                                            class="btn-cancel-enrolled"
+                                            th:attr="data-draft-id=${draft.id}"
+                                            onclick="deletePlanDraft(this.getAttribute('data-draft-id'))">Delete</button>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+                </section>
+
+                <!-- Multi-Year 8-Semester Interactive Roadmap Board (US-18) -->
+                <section id="roadmap-board-section" class="panel roadmap-panel" aria-label="8-Semester Degree Roadmap" style="display: none;">
+                    <div class="roadmap-header">
+                        <div>
+                            <h2 class="cart-title">4-Year Degree Roadmap (8 Semesters)</h2>
+                            <p class="roadmap-subtitle">
+                                Drag &amp; drop planned courses across semesters (<span id="roadmap-total-credits" class="tabular-nums" th:text="${roadmap.totalCredits}">0</span> ECTS across
+                                <span id="roadmap-total-courses" class="tabular-nums" th:text="${roadmap.totalCourses}">0</span> courses)
+                            </p>
+                        </div>
+                        <div id="roadmap-validation-bar" class="roadmap-validation-bar">
+                            <span id="roadmap-prereq-conflicts"
+                                  class="validation-pill"
+                                  th:classappend="${roadmap.prerequisiteConflictCount > 0 ? 'pill-danger' : 'pill-ok'}"
+                                  th:text="${roadmap.prerequisiteConflictCount > 0 ? (roadmap.prerequisiteConflictCount + ' Prereq Conflict(s)') : '✓ Prereqs Valid'}">
+                                ✓ Prereqs Valid
+                            </span>
+                            <span id="roadmap-overload-count"
+                                  class="validation-pill"
+                                  th:classappend="${roadmap.overloadedSemesterCount > 0 ? 'pill-warn' : 'pill-ok'}"
+                                  th:text="${roadmap.overloadedSemesterCount > 0 ? (roadmap.overloadedSemesterCount + ' Overloaded Semester(s)') : '✓ Load ≤ 30 ECTS'}">
+                                ✓ Load ≤ 30 ECTS
+                            </span>
+                            <span id="roadmap-season-conflicts"
+                                  class="validation-pill"
+                                  th:classappend="${roadmap.seasonConflictCount > 0 ? 'pill-warn' : 'pill-ok'}"
+                                  th:text="${roadmap.seasonConflictCount > 0 ? (roadmap.seasonConflictCount + ' Season Mismatch(es)') : '✓ Seasons Compatible'}">
+                                ✓ Seasons Compatible
+                            </span>
+                            <a th:href="@{/planner/export/pdf(scope='roadmap')}"
+                               id="btn-export-roadmap-pdf"
+                               class="btn-copy-codes btn-export-pdf"
+                               title="Download 4-year roadmap as PDF">
+                                Export Roadmap PDF
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- Pacing Strategy Selector (US-20) -->
+                    <div id="roadmap-pacing-controls" class="roadmap-pacing-controls">
+                        <div class="pacing-selector-group">
+                            <label for="pacing-strategy-select" class="pacing-label">Pacing Strategy:</label>
+                            <select id="pacing-strategy-select" class="catalog-select pacing-select">
+                                <option value="BALANCED" th:selected="${roadmap.activePacingStrategy == 'BALANCED'}">Balanced 4 years</option>
+                                <option value="FAST_TRACK" th:selected="${roadmap.activePacingStrategy == 'FAST_TRACK'}">Fast-track: light 4th year for internship</option>
+                            </select>
+                            <button type="button"
+                                    id="btn-apply-pacing"
+                                    class="btn btn-brand btn-sm"
+                                    onclick="applyRoadmapPacing()">Rearrange Roadmap</button>
+                        </div>
+                        <p id="roadmap-pacing-summary" class="roadmap-pacing-summary" th:text="${roadmap.pacingSummary}">
+                            Balanced 4-year distribution aligned with your curriculum.
+                        </p>
+                    </div>
+
+                    <!-- Grouped into Years 1..4 (each 2 semesters: Fall | Spring) -->
+                    <div id="roadmap-grid" class="roadmap-years-stack">
+                        <div class="roadmap-year-group" th:each="yearIdx : ${#numbers.sequence(0, 3)}">
+                            <div class="roadmap-year-header">
+                                <span class="roadmap-year-title"
+                                      th:text="${'Year ' + (yearIdx + 1) + (yearIdx == 0 ? ' — Foundation' : (yearIdx == 1 ? ' — Core Engineering' : (yearIdx == 2 ? ' — Specialization' : ' — Capstone &amp; Industry')))}">
+                                    Year 1 — Foundation
+                                </span>
+                            </div>
+                            <div class="roadmap-year-cols">
+                                <div class="roadmap-semester-col"
+                                     th:each="semOffset : ${#numbers.sequence(0, 1)}"
+                                     th:with="sem=${roadmap.semesters[yearIdx * 2 + semOffset]}"
+                                     th:id="'roadmap-semester-' + ${sem.semester}"
+                                     th:attr="data-semester=${sem.semester},data-season=${sem.season}"
+                                     th:classappend="${sem.overloaded ? 'semester-overloaded' : ''}"
+                                     ondragover="handleRoadmapDragOver(event)"
+                                     ondragleave="handleRoadmapDragLeave(event)"
+                                     ondrop="handleRoadmapDrop(event)">
+                                    <div class="roadmap-semester-header">
+                                        <div>
+                                            <h3 class="roadmap-sem-title" th:text="${sem.title}">Semester 1 (Fall)</h3>
+                                            <span class="roadmap-sem-load"
+                                                  th:classappend="'state-' + ${#strings.toLowerCase(sem.workloadState)}"
+                                                  th:text="${sem.workloadState}">Balanced</span>
+                                            <span th:if="${sem.overloaded}" class="badge-overload-warning">Overload (&gt;30 ECTS)</span>
+                                        </div>
+                                        <span class="roadmap-sem-credits tabular-nums" th:text="${sem.totalCredits + ' ECTS'}">0 ECTS</span>
+                                    </div>
+
+                                    <div class="roadmap-semester-cards">
+                                        <div class="roadmap-course-card"
+                                             th:each="card : ${sem.courses}"
+                                             th:id="'roadmap-card-' + ${card.courseId}"
+                                             th:classappend="${(card.prerequisiteViolation ? 'card-prereq-violation ' : '') + (card.seasonMismatch ? 'card-season-mismatch ' : '') + (card.status == 'COMPLETED' ? 'card-locked-completed' : '')}"
+                                             th:draggable="${card.status != 'COMPLETED'}"
+                                             ondragstart="handleRoadmapDragStart(event)"
+                                             th:attr="data-course-id=${card.courseId},data-semester=${sem.semester},data-season-mismatch=${card.seasonMismatch},data-status=${card.status}">
+                                            <div class="roadmap-card-top">
+                                                <span class="course-code mono" th:text="${card.code}">CSS105</span>
+                                                <span class="credit-tag tabular-nums" th:text="${card.credits + ' ECTS'}">5 ECTS</span>
+                                            </div>
+                                            <div class="roadmap-card-name" th:text="${card.name}">Fundamentals of Programming</div>
+                                            <div class="roadmap-card-badges">
+                                                <span class="badge-type" th:text="${card.category}">CORE</span>
+                                                <span class="badge-season"
+                                                      th:text="${card.season == 'FALL' ? 'Fall Only' : (card.season == 'SPRING' ? 'Spring Only' : 'Fall/Spring')}">Fall Only</span>
+                                                <span class="roadmap-status-badge"
+                                                      th:classappend="'status-' + ${#strings.toLowerCase(card.status)}"
+                                                      th:text="${card.status}">PLANNED</span>
+                                            </div>
+                                            <div th:if="${card.prerequisiteViolation}" class="badge-roadmap-violation">
+                                                Missing/out-of-order prereq: <span th:text="${#strings.listJoin(card.violatedPrerequisites, ', ')}"></span>
+                                            </div>
+                                            <div th:if="${card.seasonMismatch}" class="badge-season-conflict" th:text="${card.seasonWarning}">
+                                                Season mismatch
+                                            </div>
+                                            <div class="roadmap-card-actions">
+                                                <button type="button"
+                                                        class="btn-course-details"
+                                                        th:attr="data-course-id=${card.courseId}"
+                                                        onclick="openCourseDetailModal(this.getAttribute('data-course-id'))">Details</button>
+                                                <div class="roadmap-card-move-controls" th:if="${card.status != 'COMPLETED'}">
+                                                    <select class="roadmap-move-select"
+                                                            aria-label="Move course to semester"
+                                                            th:attr="data-course-id=${card.courseId}"
+                                                            onchange="moveRoadmapCourse(this.getAttribute('data-course-id'), this.value)">
+                                                        <option th:each="s : ${#numbers.sequence(1, 8)}"
+                                                                th:value="${s}"
+                                                                th:selected="${s == sem.semester}"
+                                                                th:text="${'Sem ' + s}">Sem 1</option>
+                                                    </select>
+                                                    <button type="button"
+                                                            class="btn-roadmap-remove"
+                                                            title="Remove from roadmap"
+                                                            th:attr="data-course-id=${card.courseId}"
+                                                            onclick="removeRoadmapCourse(this.getAttribute('data-course-id'))">×</button>
+                                                </div>
+                                                <span th:if="${card.status == 'COMPLETED'}" class="locked-label" title="Completed courses are locked">Locked</span>
+                                            </div>
+                                        </div>
+                                        <div class="roadmap-empty-slot" th:if="${#lists.isEmpty(sem.courses)}">
+                                            Drop a course here
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
-                        <div class="roadmap-empty-slot" th:if="${#lists.isEmpty(sem.courses)}">
-                            Drop a course here
+                    </div>
+                </section>
+            </div>
+
+            <!-- Right Column: Slide-Out Course Catalog Drawer (US-15) -->
+            <aside id="catalog-drawer" class="panel catalog-panel catalog-drawer open" aria-label="Course Catalog">
+                <div class="catalog-drawer-header">
+                    <div>
+                        <h2>Available Courses</h2>
+                        <p class="subtext">Press <kbd class="kbd-hint">/</kbd> to filter or drag onto roadmap</p>
+                    </div>
+                    <div class="catalog-drawer-meta">
+                        <span id="catalog-match-count"
+                              class="catalog-match-count tabular-nums"
+                              th:text="${#lists.size(availableCourses) + ' courses'}">0 courses</span>
+                        <button type="button"
+                                id="btn-close-catalog-drawer"
+                                class="btn-close-drawer"
+                                onclick="toggleCatalogDrawer(false)"
+                                aria-label="Close catalog panel">✕</button>
+                    </div>
+                </div>
+
+                <div class="catalog-controls">
+                    <div class="catalog-search-row">
+                        <input type="text" id="catalog-search" class="catalog-search"
+                               placeholder="Search by code or title (e.g. INF202, Algorithms)…"
+                               oninput="filterCatalog()">
+                        <button type="button"
+                                id="btn-clear-catalog-search"
+                                class="btn-clear-search"
+                                onclick="clearCatalogSearch()"
+                                aria-label="Clear search"
+                                style="display: none;">✕</button>
+                    </div>
+                    <div class="catalog-filters">
+                        <button type="button" class="filter-chip active" data-filter="ALL" onclick="setCatalogFilter('ALL', this)">All</button>
+                        <button type="button" class="filter-chip" data-filter="READY" onclick="setCatalogFilter('READY', this)">Prereqs Met</button>
+                        <button type="button" class="filter-chip" data-filter="CORE" onclick="setCatalogFilter('CORE', this)">Core</button>
+                        <button type="button" class="filter-chip" data-filter="ELECTIVE" onclick="setCatalogFilter('ELECTIVE', this)">Area Elective</button>
+                        <button type="button" class="filter-chip" data-filter="GENERAL" onclick="setCatalogFilter('GENERAL', this)">General</button>
+                        <button type="button" id="btn-hide-completed" class="filter-chip toggle-chip" data-filter="UNCOMPLETED" aria-pressed="false" onclick="toggleHideCompleted(this)">Hide Completed</button>
+                    </div>
+                    <div class="catalog-subfilters">
+                        <div class="subfilter-group">
+                            <label for="catalog-season-filter">Season</label>
+                            <select id="catalog-season-filter" class="catalog-select" onchange="filterCatalog()">
+                                <option value="ALL">All Seasons</option>
+                                <option value="FALL">Fall</option>
+                                <option value="SPRING">Spring</option>
+                            </select>
+                        </div>
+                        <div class="subfilter-group">
+                            <label for="catalog-difficulty-filter">Difficulty</label>
+                            <select id="catalog-difficulty-filter" class="catalog-select" onchange="filterCatalog()">
+                                <option value="ALL">All Levels</option>
+                                <option value="1">1 / 5 (Very Light)</option>
+                                <option value="2">2 / 5 (Light)</option>
+                                <option value="3">3 / 5 (Moderate)</option>
+                                <option value="4">4 / 5 (Challenging)</option>
+                                <option value="5">5 / 5 (Intensive)</option>
+                            </select>
                         </div>
                     </div>
                 </div>
-            </div>
-        </section>
+
+                <div id="catalog-empty-state" class="catalog-empty-state" style="display: none;">
+                    No courses match your search query or filters.
+                </div>
+
+                <ul class="course-list" id="catalog-list">
+                    <li class="catalog-item"
+                        th:each="course : ${availableCourses}"
+                        th:id="'catalog-item-' + ${course.id}"
+                        th:classappend="${course.completed ? 'is-completed' : ''}"
+                        th:draggable="${!course.completed}"
+                        ondragstart="handleRoadmapDragStart(event)"
+                        th:attr="data-course-id=${course.id},data-course-code=${course.code},data-course-name=${course.name},data-course-type=${course.courseType},data-course-category=${course.category},data-course-season=${course.season},data-course-difficulty=${course.difficulty},data-completed=${course.completed},data-enrolled=${course.enrolled},data-prereqs-met=${course.prerequisitesMet},data-has-prereqs=${course.hasPrerequisites},data-prereqs=${#strings.listJoin(course.prerequisiteCodes, ',')}">
+                        <div class="item-info">
+                            <div class="item-code-credits">
+                                <span class="course-code mono" th:text="${course.code}">CSS215</span>
+                                <span class="credit-tag tabular-nums" th:text="${course.credits + ' ECTS'}">5 ECTS</span>
+                                <span class="badge-type" th:text="${course.category}">CORE</span>
+                                <span class="badge-season"
+                                      th:text="${course.season == 'FALL' ? 'Fall' : (course.season == 'SPRING' ? 'Spring' : 'Fall/Spring')}">Fall</span>
+                                <span th:if="${course.completed}" class="badge-completed">Completed</span>
+                                <span th:if="${course.enrolled}" class="badge-enrolled">Enrolled</span>
+                                <span th:if="${!course.completed and course.hasPrerequisites and course.prerequisitesMet}"
+                                      class="badge-prereq-met"
+                                      th:title="'Prerequisites satisfied: ' + ${#strings.listJoin(course.prerequisiteCodes, ', ')}">
+                                    Prereqs Met
+                                </span>
+                                <span th:if="${!course.completed and !course.prerequisitesMet}"
+                                      class="badge-prereq-missing"
+                                      th:title="'Missing prerequisite: ' + ${course.missingSummary}">
+                                    Missing Prereq
+                                </span>
+                            </div>
+                            <span class="course-name" th:text="${course.name}">Algorithms</span>
+                            <div th:if="${course.hasPrerequisites}" class="prereq-detail-text">
+                                <span class="prereq-label">Prereq:</span>
+                                <span class="mono" th:text="${#strings.listJoin(course.prerequisiteCodes, ', ')}">CS101</span>
+                                <span th:if="${!course.prerequisitesMet}"
+                                      class="missing-detail"
+                                      th:text="'(' + ${course.missingSummary} + ')'"></span>
+                            </div>
+                        </div>
+                        <div class="catalog-item-actions">
+                            <button type="button"
+                                    class="btn-course-details"
+                                    th:attr="data-course-id=${course.id}"
+                                    onclick="openCourseDetailModal(this.getAttribute('data-course-id'))"
+                                    title="View prerequisite graph, syllabus overview, and difficulty">Details</button>
+                            <button type="button"
+                                    class="btn-explain"
+                                    th:attr="data-course-code=${course.code}"
+                                    onclick="window.openCopilotWithPrompt && window.openCopilotWithPrompt('Explain course ' + this.getAttribute('data-course-code'), true)"
+                                    title="Ask AI Copilot to explain this course">AI</button>
+                            <button th:if="${course.enrolled}"
+                                    type="button"
+                                    class="btn-cancel-enrolled"
+                                    th:attr="data-course-id=${course.id}"
+                                    onclick="cancelEnrolledCourse(this.getAttribute('data-course-id'))"
+                                    title="Drop enrolled course">Drop</button>
+                            <span th:if="${!course.enrolled and course.inCart}" class="badge-in-cart">In Cart</span>
+                            <button th:if="${!course.enrolled and !course.inCart and !course.completed}"
+                                    type="button"
+                                    class="btn-add"
+                                    th:attr="data-course-id=${course.id}"
+                                    onclick="addCourse(this.getAttribute('data-course-id'))">+ Add</button>
+                        </div>
+                    </li>
+                </ul>
+            </aside>
+        </main>
     </div>
+</div>
 
-    <!-- Right Column: Slide-Out Course Catalog Drawer (US-15) -->
-    <aside id="catalog-drawer" class="panel catalog-panel catalog-drawer open" aria-label="Course Catalog">
-        <div class="catalog-drawer-header">
-            <div>
-                <h2>Available Courses</h2>
-                <p class="subtext">Browse and search courses to add to your semester plan.</p>
-            </div>
-            <div class="catalog-drawer-meta">
-                <span id="catalog-match-count"
-                      class="catalog-match-count"
-                      th:text="${#lists.size(availableCourses) + ' courses'}">0 courses</span>
-                <button type="button"
-                        id="btn-close-catalog-drawer"
-                        class="btn-close-drawer"
-                        onclick="toggleCatalogDrawer(false)"
-                        aria-label="Close catalog panel">✕</button>
-            </div>
-        </div>
-
-        <div class="catalog-controls">
-            <div class="catalog-search-row">
-                <input type="text" id="catalog-search" class="catalog-search"
-                       placeholder="Search by course code or title (e.g. INF106, CSS215, Database)..."
-                       oninput="filterCatalog()">
-                <button type="button"
-                        id="btn-clear-catalog-search"
-                        class="btn-clear-search"
-                        onclick="clearCatalogSearch()"
-                        aria-label="Clear search"
-                        style="display: none;">✕</button>
-            </div>
-            <div class="catalog-filters">
-                <button type="button" class="filter-chip active" data-filter="ALL" onclick="setCatalogFilter('ALL', this)">All</button>
-                <button type="button" class="filter-chip" data-filter="READY" onclick="setCatalogFilter('READY', this)">Prereqs Met</button>
-                <button type="button" class="filter-chip" data-filter="CORE" onclick="setCatalogFilter('CORE', this)">Core</button>
-                <button type="button" class="filter-chip" data-filter="ELECTIVE" onclick="setCatalogFilter('ELECTIVE', this)">Area Elective</button>
-                <button type="button" class="filter-chip" data-filter="GENERAL" onclick="setCatalogFilter('GENERAL', this)">General</button>
-                <button type="button" id="btn-hide-completed" class="filter-chip toggle-chip" data-filter="UNCOMPLETED" aria-pressed="false" onclick="toggleHideCompleted(this)">Hide Completed</button>
-            </div>
-            <div class="catalog-subfilters">
-                <div class="subfilter-group">
-                    <label for="catalog-season-filter">Season</label>
-                    <select id="catalog-season-filter" class="catalog-select" onchange="filterCatalog()">
-                        <option value="ALL">All Seasons</option>
-                        <option value="FALL">Fall</option>
-                        <option value="SPRING">Spring</option>
-                    </select>
-                </div>
-                <div class="subfilter-group">
-                    <label for="catalog-difficulty-filter">Difficulty</label>
-                    <select id="catalog-difficulty-filter" class="catalog-select" onchange="filterCatalog()">
-                        <option value="ALL">All Levels</option>
-                        <option value="1">1 / 5 (Very Light)</option>
-                        <option value="2">2 / 5 (Light)</option>
-                        <option value="3">3 / 5 (Moderate)</option>
-                        <option value="4">4 / 5 (Challenging)</option>
-                        <option value="5">5 / 5 (Intensive)</option>
-                    </select>
-                </div>
-            </div>
-        </div>
-
-        <div id="catalog-empty-state" class="catalog-empty-state" style="display: none;">
-            No courses match your search query or filters.
-        </div>
-
-        <ul class="course-list" id="catalog-list">
-            <li class="catalog-item"
-                th:each="course : ${availableCourses}"
-                th:id="'catalog-item-' + ${course.id}"
-                th:classappend="${course.completed ? 'is-completed' : ''}"
-                draggable="true"
-                ondragstart="handleRoadmapDragStart(event)"
-                th:attr="data-course-id=${course.id},data-course-code=${course.code},data-course-name=${course.name},data-course-type=${course.courseType},data-course-category=${course.category},data-course-season=${course.season},data-course-difficulty=${course.difficulty},data-completed=${course.completed},data-enrolled=${course.enrolled},data-prereqs-met=${course.prerequisitesMet},data-has-prereqs=${course.hasPrerequisites},data-prereqs=${#strings.listJoin(course.prerequisiteCodes, ',')}">
-                <div class="item-info">
-                    <div class="item-code-credits">
-                        <span class="course-code" th:text="${course.code}">MATH101</span>
-                        <span class="credit-tag" th:text="${course.credits + ' ECTS'}">4 ECTS</span>
-                        <span class="badge-type" th:text="${course.category}">CORE</span>
-                        <span class="badge-season"
-                              th:text="${course.season == 'FALL' ? 'Fall' : (course.season == 'SPRING' ? 'Spring' : 'Fall/Spring')}">Fall</span>
-                        <span class="badge-difficulty"
-                              th:text="${'Diff ' + course.difficulty + '/5'}">Diff 3/5</span>
-                        <span th:if="${course.completed}" class="badge-completed">Completed ✓</span>
-                        <span th:if="${course.enrolled}" class="badge-enrolled">Enrolled 📚</span>
-                        <span th:if="${course.hasPrerequisites and course.prerequisitesMet}"
-                              class="badge-prereq-met"
-                              th:title="'Prerequisites satisfied: ' + ${#strings.listJoin(course.prerequisiteCodes, ', ')}">
-                            Prereqs Met ✓
-                        </span>
-                        <span th:if="${!course.prerequisitesMet}"
-                              class="badge-prereq-missing"
-                              th:title="'Missing prerequisite: ' + ${course.missingSummary}">
-                            Missing Prereq ⚠️
-                        </span>
-                    </div>
-                    <span class="course-name" th:text="${course.name}">Calculus I</span>
-                    <div th:if="${course.hasPrerequisites}" class="prereq-detail-text">
-                        <span class="prereq-label">Prereq:</span>
-                        <span th:text="${#strings.listJoin(course.prerequisiteCodes, ', ')}">CS101</span>
-                        <span th:if="${!course.prerequisitesMet}"
-                              class="missing-detail"
-                              th:text="'(' + ${course.missingSummary} + ')'"></span>
-                    </div>
-                </div>
-                <div class="catalog-item-actions">
-                    <button type="button"
-                            class="btn-course-details"
-                            th:attr="data-course-id=${course.id}"
-                            onclick="openCourseDetailModal(this.getAttribute('data-course-id'))"
-                            title="View full course details, prerequisite chain, and difficulty">📋 Details</button>
-                    <button type="button"
-                            class="btn-explain"
-                            th:attr="data-course-code=${course.code}"
-                            onclick="window.openCopilotWithPrompt && window.openCopilotWithPrompt('Explain course ' + this.getAttribute('data-course-code'), true)"
-                            title="Ask AI Copilot to explain this course">ℹ️ Explain</button>
-                    <button th:if="${course.enrolled}"
-                            type="button"
-                            class="btn-cancel-enrolled"
-                            th:attr="data-course-id=${course.id}"
-                            onclick="cancelEnrolledCourse(this.getAttribute('data-course-id'))"
-                            title="Отменить принятый курс">↩️ Отменить</button>
-                    <span th:if="${!course.enrolled and course.inCart}" class="badge-in-cart">In Cart</span>
-                    <button th:if="${!course.enrolled and !course.inCart and !course.completed}"
-                            type="button"
-                            class="btn-add"
-                            th:attr="data-course-id=${course.id}"
-                            onclick="addCourse(this.getAttribute('data-course-id'))">+ Add</button>
-                </div>
-            </li>
-        </ul>
-    </aside>
-</main>
-
-<!-- Course Detail Card Modal (US-17) -->
+<!-- Course Detail Card Modal + Interactive Prerequisite DAG (US-17) -->
 <div id="course-detail-modal" class="course-modal-backdrop" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="detail-course-name">
     <div class="course-modal-card">
         <div class="course-modal-header">
             <div>
                 <div class="detail-badges-row">
-                    <span id="detail-course-code" class="course-code">CSS217</span>
-                    <span id="detail-course-credits" class="credit-tag">5 ECTS</span>
+                    <span id="detail-course-code" class="course-code mono">CSS217</span>
+                    <span id="detail-course-credits" class="credit-tag tabular-nums">5 ECTS</span>
                     <span id="detail-course-category" class="badge-type">CORE</span>
                     <span id="detail-course-season" class="badge-season">Spring</span>
                 </div>
@@ -618,6 +614,12 @@
                 </div>
             </div>
 
+            <!-- Interactive Prerequisite Graph SVG (Nice-to-have #1) -->
+            <div class="detail-section">
+                <span class="detail-section-label">Interactive Prerequisite Graph (Click any node to inspect)</span>
+                <div id="detail-prereq-graph" class="detail-prereq-graph"></div>
+            </div>
+
             <div class="detail-section">
                 <span class="detail-section-label">Prerequisite Chain</span>
                 <div id="detail-prereq-chain" class="detail-chain-list">None</div>
@@ -630,15 +632,15 @@
         </div>
 
         <div class="course-modal-footer">
-            <button type="button" id="detail-btn-explain" class="btn-explain">ℹ️ Ask AI Copilot</button>
-            <button type="button" id="detail-btn-add-cart" class="btn-add">+ Add to Cart</button>
-            <button type="button" class="btn-secondary-modal" onclick="closeCourseDetailModal()">Close</button>
+            <button type="button" id="detail-btn-explain" class="btn btn-ai btn-sm">Ask AI Copilot</button>
+            <button type="button" id="detail-btn-add-cart" class="btn btn-brand btn-sm">+ Add to Cart</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="closeCourseDetailModal()">Close</button>
         </div>
     </div>
 </div>
 
+<div th:replace="~{fragments/shell :: overlays}"></div>
 <div th:replace="~{fragments/copilot :: copilotWidget}"></div>
 
 </body>
 </html>
-

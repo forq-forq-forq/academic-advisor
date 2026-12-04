@@ -80,4 +80,21 @@ class RegistrationAlertServiceTest {
 
         assertThat(registrationAlertService.getActiveAlert(today)).isEmpty();
     }
+
+    @Test
+    @DisplayName("getActiveAlertForStudent appends live staged cart course count when cart has courses")
+    void activeAlertForStudent_appendsStagedCartCount(@Autowired CartService cartService,
+                                                     @Autowired kz.edu.sdu.advisor.repository.CourseRepository courseRepository) {
+        CourseDtoHelper helper = new CourseDtoHelper(courseRepository);
+        cartService.addCourse("240103000", helper.id("INF202"));
+
+        RegistrationAlertDto alert = registrationAlertService.getActiveAlertForStudent("240103000").orElseThrow();
+        assertThat(alert.message()).contains("Your cart currently has 1 course");
+    }
+
+    private record CourseDtoHelper(kz.edu.sdu.advisor.repository.CourseRepository repo) {
+        Long id(String code) {
+            return repo.findByCode(code).orElseThrow().getId();
+        }
+    }
 }

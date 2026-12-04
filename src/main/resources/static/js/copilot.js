@@ -1,44 +1,193 @@
+/* Dockable AI Copilot with Safe Markdown Rendering, Course Chips & Contextual Quick Prompts */
 (function () {
-    const rootEl        = document.getElementById('ai-copilot-root');
-    const studentKey    = (rootEl && rootEl.getAttribute('data-student-id')) || 'guest';
-    const storageKey    = 'sdu_advisor_copilot_history_' + studentKey;
-    const openStateKey  = 'sdu_advisor_copilot_open_' + studentKey;
+    'use strict';
 
-    const fabBtn        = document.getElementById('copilot-fab');
-    const drawer        = document.getElementById('copilot-drawer');
-    const closeBtn      = document.getElementById('copilot-close-btn');
-    const clearBtn      = document.getElementById('copilot-clear-btn');
-    const chatWindow    = document.getElementById('chat-window');
-    const input         = document.getElementById('message-input');
-    const sendBtn       = document.getElementById('send-btn');
+    const rootEl = document.getElementById('ai-copilot-root');
+    if (!rootEl) return;
+
+    const studentKey = rootEl.getAttribute('data-student-id') || 'guest';
+    const storageKey = 'sdu_advisor_copilot_history_' + studentKey;
+    const openStateKey = 'sdu_advisor_copilot_open_' + studentKey;
+    const dockStateKey = 'sdu_advisor_copilot_docked';
+
+    const fabBtn = document.getElementById('copilot-fab');
+    const drawer = document.getElementById('copilot-drawer');
+    const dockBtn = document.getElementById('copilot-dock-btn');
+    const closeBtn = document.getElementById('copilot-close-btn');
+    const clearBtn = document.getElementById('copilot-clear-btn');
+    const chatWindow = document.getElementById('chat-window');
+    const input = document.getElementById('message-input');
+    const sendBtn = document.getElementById('send-btn');
     const validationMsg = document.getElementById('validation-msg');
-    const welcomeHint   = document.getElementById('welcome-hint');
+    const welcomeHint = document.getElementById('welcome-hint');
+    const quickPromptsEl = document.getElementById('quick-prompts');
+
+    function isDesktopDockSupported() {
+        return window.innerWidth >= 1100;
+    }
+
+    function syncBodyDockClass() {
+        const isOpen = drawer.classList.contains('open');
+        const isDocked = drawer.classList.contains('docked') && isDesktopDockSupported();
+        document.body.classList.toggle('copilot-docked', isOpen && isDocked);
+        if (dockBtn) {
+            dockBtn.textContent = drawer.classList.contains('docked') ? 'Float' : 'Dock';
+        }
+    }
+
+    function setDockedMode(docked) {
+        drawer.classList.toggle('docked', docked);
+        try {
+            localStorage.setItem(dockStateKey, docked ? '1' : '0');
+        } catch (e) {}
+        syncBodyDockClass();
+    }
 
     function setDrawerOpen(isOpen) {
         drawer.classList.toggle('open', isOpen);
-        fabBtn.setAttribute('aria-expanded', String(isOpen));
+        if (fabBtn) fabBtn.setAttribute('aria-expanded', String(isOpen));
         try {
             sessionStorage.setItem(openStateKey, isOpen ? '1' : '0');
         } catch (e) {}
+        syncBodyDockClass();
         if (isOpen) {
             chatWindow.scrollTop = chatWindow.scrollHeight;
             input.focus();
         }
     }
 
-    fabBtn.addEventListener('click', () => {
+    window.toggleAdvisorCopilot = function toggleAdvisorCopilot() {
         setDrawerOpen(!drawer.classList.contains('open'));
-    });
+    };
 
-    closeBtn.addEventListener('click', () => setDrawerOpen(false));
+    if (fabBtn) {
+        fabBtn.addEventListener('click', () => setDrawerOpen(!drawer.classList.contains('open')));
+    }
+    if (dockBtn) {
+        dockBtn.addEventListener('click', () => setDockedMode(!drawer.classList.contains('docked')));
+    }
+    if (closeBtn) {
+        closeBtn.addEventListener('click', () => setDrawerOpen(false));
+    }
+    window.addEventListener('resize', syncBodyDockClass);
 
-    clearBtn.addEventListener('click', () => {
-        try {
-            sessionStorage.removeItem(storageKey);
-        } catch (e) {}
-        chatWindow.innerHTML = '';
-        if (welcomeHint) {
-            chatWindow.appendChild(welcomeHint);
+    if (clearBtn) {
+        clearBtn.addEventListener('click', () => {
+            try {
+                sessionStorage.removeItem(storageKey);
+            } catch (e) {}
+            chatWindow.innerHTML = '';
+            if (welcomeHint) chatWindow.appendChild(welcomeHint);
+        });
+    }
+
+    // Per-page context-aware quick prompts (US-42 + US-44)
+    function initPageQuickPrompts() {
+        if (!quickPromptsEl) return;
+        const path = window.location.pathname;
+        let prompts = [
+            'Build my next semester',
+            'What electives fit my career?',
+            'Explain this course'
+        ];
+        if (path.startsWith('/planner')) {
+            prompts = [
+                'Build my next semester',
+                'Is my current cart balanced?',
+                'What electives fit my career?'
+            ];
+        } else if (path.startsWith('/gpa')) {
+            prompts = [
+                'Analyze my simulated GPA',
+                'How can I protect my scholarship?',
+                'Build my next semester'
+            ];
+        } else if (path.startsWith('/profile')) {
+            prompts = [
+                'Summarize my degree progress',
+                'What electives fit my career?',
+                'Explain retake policy'
+            ];
+        } else if (path.startsWith('/faq')) {
+            prompts = [
+                'How does GPA affect scholarship?',
+                'Explain retake policy',
+                'Summer school credit limits'
+            ];
+        }
+
+        quickPromptsEl.innerHTML = '';
+        prompts.forEach(text => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'quick-prompt';
+            btn.textContent = text;
+            btn.addEventListener('click', () => {
+                setDrawerOpen(true);
+                input.value = text;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.focus();
+            });
+            quickPromptsEl.appendChild(btn);
+        });
+    }
+
+    // XSS-safe lightweight Markdown + clickable SDU course chips
+    function formatInlineMarkdown(escapedText) {
+        let html = escapedText;
+        html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+        html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        html = html.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+        html = html.replace(/\b([A-Z]{2,4}\d{3})\b/g,
+            '<button type="button" class="copilot-course-chip" data-course-code="$1">$1</button>');
+        return html;
+    }
+
+    function renderMarkdownSafe(rawText) {
+        const escaped = window.escapeHtml ? window.escapeHtml(rawText) : String(rawText || '');
+        const lines = escaped.split(/\r?\n/);
+        const out = [];
+        let inList = false;
+
+        lines.forEach(line => {
+            const trimmed = line.trim();
+            const bulletMatch = trimmed.match(/^(?:[-•*]|\d+\.)\s+(.*)$/);
+            if (bulletMatch) {
+                if (!inList) {
+                    out.push('<ul>');
+                    inList = true;
+                }
+                out.push('<li>' + formatInlineMarkdown(bulletMatch[1]) + '</li>');
+            } else {
+                if (inList) {
+                    out.push('</ul>');
+                    inList = false;
+                }
+                if (trimmed.length === 0) {
+                    return;
+                }
+                if (trimmed.startsWith('### ')) {
+                    out.push('<p><strong>' + formatInlineMarkdown(trimmed.slice(4)) + '</strong></p>');
+                } else {
+                    out.push('<p>' + formatInlineMarkdown(trimmed) + '</p>');
+                }
+            }
+        });
+        if (inList) out.push('</ul>');
+        return out.join('');
+    }
+
+    // Delegate clicks on course chips inside AI chat
+    chatWindow.addEventListener('click', (e) => {
+        const chip = e.target.closest('.copilot-course-chip');
+        if (!chip) return;
+        const code = chip.getAttribute('data-course-code');
+        if (!code) return;
+        const catalogMatch = document.querySelector(`.catalog-item[data-course-code="${code}"]`);
+        if (catalogMatch && typeof window.openCourseDetailModal === 'function') {
+            window.openCourseDetailModal(catalogMatch.getAttribute('data-course-id'));
+        } else {
+            window.location.href = '/planner?courseCode=' + encodeURIComponent(code);
         }
     });
 
@@ -48,12 +197,8 @@
             if (!raw) return;
             const items = JSON.parse(raw);
             if (Array.isArray(items) && items.length > 0) {
-                if (welcomeHint && welcomeHint.parentNode) {
-                    welcomeHint.remove();
-                }
-                items.forEach(item => {
-                    appendBubbleDOM(item.role, item.text, item.recommendations);
-                });
+                if (welcomeHint && welcomeHint.parentNode) welcomeHint.remove();
+                items.forEach(item => appendBubbleDOM(item.role, item.text, item.recommendations));
             }
         } catch (e) {}
     }
@@ -67,17 +212,22 @@
         } catch (e) {}
     }
 
-    // Restore drawer state & history across page navigations
+    initPageQuickPrompts();
     loadSavedMessages();
     try {
+        if (localStorage.getItem(dockStateKey) === '1') {
+            drawer.classList.add('docked');
+        }
         if (sessionStorage.getItem(openStateKey) === '1') {
             setDrawerOpen(true);
+        } else {
+            syncBodyDockClass();
         }
     } catch (e) {}
 
     input.addEventListener('input', () => {
         input.style.height = 'auto';
-        input.style.height = Math.min(input.scrollHeight, 90) + 'px';
+        input.style.height = Math.min(input.scrollHeight, 92) + 'px';
         if (input.value.trim()) {
             input.classList.remove('invalid');
             validationMsg.textContent = '';
@@ -93,15 +243,6 @@
 
     sendBtn.addEventListener('click', sendMessage);
 
-    document.querySelectorAll('.quick-prompt').forEach(button => {
-        button.addEventListener('click', () => {
-            setDrawerOpen(true);
-            input.value = button.textContent.trim();
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-            input.focus();
-        });
-    });
-
     window.openCopilotWithPrompt = function (promptText, autoSend) {
         setDrawerOpen(true);
         input.value = promptText || '';
@@ -115,45 +256,58 @@
 
     function sendMessage() {
         const text = input.value.trim();
-
         if (!text) {
             input.classList.add('invalid');
-            validationMsg.textContent = '⚠ Please enter a message before sending.';
+            validationMsg.textContent = 'Please enter a message before sending.';
             input.focus();
             return;
         }
 
         input.classList.remove('invalid');
         validationMsg.textContent = '';
-
-        if (welcomeHint && welcomeHint.parentNode) {
-            welcomeHint.remove();
-        }
+        if (welcomeHint && welcomeHint.parentNode) welcomeHint.remove();
 
         appendBubble('user', text);
         input.value = '';
         input.style.height = 'auto';
         sendBtn.disabled = true;
 
-        const typingRow = appendTypingIndicator();
-
+        const typingRow = appendSkeletonIndicator();
         const formData = new FormData();
         formData.append('message', text);
         formData.append('page', window.location.pathname);
 
-        fetch('/dashboard/chat', { method: 'POST', headers: window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {}, body: formData })
-            .then(res => res.json())
+        if (typeof window.getPageCopilotContext === 'function') {
+            try {
+                const ctx = window.getPageCopilotContext();
+                if (ctx) formData.append('context', ctx);
+            } catch (e) {}
+        }
+
+        fetch('/dashboard/chat', {
+            method: 'POST',
+            headers: window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {},
+            body: formData
+        })
+            .then(async res => {
+                if (res.status === 401) {
+                    window.location.href = '/login';
+                    return null;
+                }
+                return res.json();
+            })
             .then(data => {
                 typingRow.remove();
+                if (!data) return;
                 if (data.reply) {
                     appendBubble('ai', data.reply, data.recommendations);
                 } else {
-                    appendBubble('ai', '⚠ ' + (data.error || 'Unexpected error. Please try again.'));
+                    appendBubble('ai', data.error || 'Unexpected error. Please try again.');
                 }
             })
             .catch(() => {
                 typingRow.remove();
-                appendBubble('ai', '⚠ Could not reach the advisor. Check your connection and try again.');
+                appendBubble('ai', 'Could not reach the advisor right now. Check your connection and try again.');
             })
             .finally(() => {
                 sendBtn.disabled = false;
@@ -176,7 +330,15 @@
 
         const bubble = document.createElement('div');
         bubble.className = 'bubble';
-        bubble.textContent = text;
+
+        if (role === 'ai') {
+            const md = document.createElement('div');
+            md.className = 'md-body';
+            md.innerHTML = renderMarkdownSafe(text);
+            bubble.appendChild(md);
+        } else {
+            bubble.textContent = text;
+        }
 
         if (role === 'ai' && Array.isArray(recommendations) && recommendations.length > 0) {
             const recList = document.createElement('div');
@@ -201,14 +363,14 @@
 
                 const reason = document.createElement('div');
                 reason.className = 'copilot-rec-reason';
-                reason.textContent = '💡 Why this course: ' + (rec.reason || 'Recommended for your degree plan.');
+                reason.textContent = 'Why this course: ' + (rec.reason || 'Recommended for your degree plan.');
 
                 const addBtn = document.createElement('button');
                 addBtn.type = 'button';
                 addBtn.className = 'copilot-rec-add-btn';
                 if (rec.inCart) {
                     addBtn.disabled = true;
-                    addBtn.textContent = '✓ In Cart';
+                    addBtn.textContent = 'In Cart ✓';
                 } else {
                     addBtn.textContent = '+ Add to Cart';
                     addBtn.addEventListener('click', () => addRecommendedCourseToCart(rec.courseId, addBtn));
@@ -239,29 +401,36 @@
         if (typeof window.addCourse === 'function') {
             window.addCourse(String(courseId));
             btnEl.disabled = true;
-            btnEl.textContent = '✓ Added';
+            btnEl.textContent = 'Added ✓';
             return;
         }
         btnEl.disabled = true;
-        btnEl.textContent = 'Adding...';
-        fetch('/planner/cart/add?courseId=' + encodeURIComponent(courseId), { method: 'POST', headers: window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {} })
+        btnEl.textContent = 'Adding…';
+        fetch('/planner/cart/add?courseId=' + encodeURIComponent(courseId), {
+            method: 'POST',
+            headers: window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {}
+        })
             .then(res => res.json().then(body => ({ ok: res.ok, body })))
             .then(({ ok, body }) => {
                 if (ok) {
-                    btnEl.textContent = '✓ Added to Cart';
+                    btnEl.textContent = 'Added to Cart ✓';
+                    if (window.showToast) window.showToast('Course added to your semester cart.', 'success');
                 } else {
                     btnEl.disabled = false;
                     btnEl.textContent = '+ Add to Cart';
-                    alert(body.error || 'Could not add course to cart.');
+                    if (window.showToast) {
+                        window.showToast(body.error || 'Could not add course to cart.', 'error');
+                    }
                 }
             })
             .catch(() => {
                 btnEl.disabled = false;
                 btnEl.textContent = '+ Add to Cart';
+                if (window.showToast) window.showToast('Network error while adding course.', 'error');
             });
     }
 
-    function appendTypingIndicator() {
+    function appendSkeletonIndicator() {
         const row = document.createElement('div');
         row.className = 'msg-row ai';
 
@@ -269,12 +438,14 @@
         av.className = 'avatar ai-av';
         av.textContent = 'AI';
 
-        const typing = document.createElement('div');
-        typing.className = 'typing-bubble';
-        typing.innerHTML = '<span></span><span></span><span></span>';
+        const skel = document.createElement('div');
+        skel.className = 'copilot-skeleton-bubble';
+        skel.innerHTML = '<div class="copilot-skeleton-label">Analyzing transcript &amp; prerequisites…</div>'
+            + '<div class="skeleton-line" style="width: 92%;"></div>'
+            + '<div class="skeleton-line" style="width: 74%;"></div>';
 
         row.appendChild(av);
-        row.appendChild(typing);
+        row.appendChild(skel);
         chatWindow.appendChild(row);
         chatWindow.scrollTop = chatWindow.scrollHeight;
         return row;

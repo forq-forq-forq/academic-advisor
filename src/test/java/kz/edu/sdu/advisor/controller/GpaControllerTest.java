@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -39,6 +40,12 @@ class GpaControllerTest {
 
     @Autowired
     private StudentRepository studentRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private jakarta.persistence.EntityManager entityManager;
 
     @Test
     @DisplayName("US-25: Unauthenticated /gpa redirects to /login and /gpa/simulate returns 401")
@@ -94,8 +101,8 @@ class GpaControllerTest {
         cartItemRepository.deleteAll();
         Course inf202 = courseRepository.findByCode("INF202").orElseThrow();
         Student student = studentRepository.findByStudentId(VALID_STUDENT_ID).orElseThrow();
-        student.setGpa(1.90);
-        studentRepository.saveAndFlush(student);
+        jdbcTemplate.update("update student_courses set letter_grade = 'D' where student_id = ?", student.getId());
+        entityManager.clear();
 
         MockHttpSession session = new MockHttpSession();
         session.setAttribute("authenticatedStudentId", VALID_STUDENT_ID);
