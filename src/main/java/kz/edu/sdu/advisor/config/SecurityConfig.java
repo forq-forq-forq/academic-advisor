@@ -2,6 +2,7 @@ package kz.edu.sdu.advisor.config;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import kz.edu.sdu.advisor.security.SessionSecurityAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,6 +14,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
@@ -97,6 +99,9 @@ public class SecurityConfig {
             if (SAFE_METHODS.contains(request.getMethod())) {
                 return false;
             }
+            if (isLogoutRequest(request)) {
+                return false;
+            }
             if (csrfStrict) {
                 return true;
             }
@@ -119,6 +124,19 @@ public class SecurityConfig {
 
     private AccessDeniedHandler accessDeniedHandler() {
         return (request, response, accessDeniedException) -> {
+            if (!isJsonRequest(request) && isLogoutRequest(request)) {
+                SecurityContextHolder.clearContext();
+                HttpSession session = request.getSession(false);
+                if (session != null) {
+                    try {
+                        session.invalidate();
+                    } catch (IllegalStateException ignored) {
+                        // Already invalidated
+                    }
+                }
+                response.sendRedirect(request.getContextPath() + "/login");
+                return;
+            }
             if (isJsonRequest(request)) {
                 writeJsonError(response, HttpServletResponse.SC_FORBIDDEN,
                         "Access denied.");
@@ -126,6 +144,15 @@ public class SecurityConfig {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied");
             }
         };
+    }
+
+    private boolean isLogoutRequest(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
+            uri = uri.substring(contextPath.length());
+        }
+        return "/logout".equals(uri);
     }
 
     private boolean isJsonRequest(HttpServletRequest request) {

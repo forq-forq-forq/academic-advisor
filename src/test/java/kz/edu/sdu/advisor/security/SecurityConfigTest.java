@@ -144,4 +144,27 @@ class SecurityConfigTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/login"));
     }
+
+    @Test
+    @DisplayName("POST /logout without valid CSRF token still clears session and redirects to /login")
+    void postLogoutWithMissingCsrfRedirectsToLoginInsteadOf403Whitelabel() throws Exception {
+        MvcResult loginResult = mockMvc.perform(post("/login")
+                        .param("studentId", "240103000")
+                        .param("password", "Student123!@#"))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+
+        MockHttpSession session = (MockHttpSession) loginResult.getRequest().getSession(false);
+        assertThat(session).isNotNull();
+
+        mockMvc.perform(post("/logout")
+                        .session(session)
+                        .header("X-Enforce-Csrf", "true"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login"));
+
+        mockMvc.perform(get("/dashboard").session(session))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login"));
+    }
 }

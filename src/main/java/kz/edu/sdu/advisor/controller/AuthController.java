@@ -1,5 +1,6 @@
 package kz.edu.sdu.advisor.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import kz.edu.sdu.advisor.model.CurriculumCourse;
@@ -24,6 +25,8 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.Optional;
@@ -202,9 +205,9 @@ public class AuthController {
         model.addAttribute("catalogYears", curriculumCourseRepository.findDistinctCatalogYears());
     }
 
-    @PostMapping("/logout")
-    public String logout(HttpSession session) {
-        authSessionHelper.clearSession(session);
+    @RequestMapping(value = "/logout", method = {RequestMethod.POST, RequestMethod.GET})
+    public String logout(HttpServletRequest request) {
+        authSessionHelper.clearSession(request.getSession(false));
         return "redirect:/login";
     }
 }

@@ -87,7 +87,11 @@ public class AuthSessionHelper {
     public void clearSession(HttpSession session) {
         SecurityContextHolder.clearContext();
         if (session != null) {
-            session.invalidate();
+            try {
+                session.invalidate();
+            } catch (IllegalStateException ignored) {
+                // Session was already invalidated; treat logout as idempotent.
+            }
         }
     }
 }
