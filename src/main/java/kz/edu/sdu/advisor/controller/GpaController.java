@@ -58,10 +58,32 @@ public class GpaController {
         model.addAttribute("student", student);
         model.addAttribute("standing", standing);
         model.addAttribute("simulation", simulation);
+        model.addAttribute("riskInsights", gpaSimulationService.getCourseRiskInsights(student.getStudentId()));
+        model.addAttribute("initialTargetPlan", gpaSimulationService.calculateTargetGpaPlan(student.getStudentId(), 3.50));
         model.addAttribute("gpaTrendJson", gpaTrendJson);
         model.addAttribute("supportedGrades", GpaSimulationService.GPA_LETTER_GRADES);
         model.addAttribute("activePage", "gpa");
         return "gpa";
+    }
+
+    @PostMapping("/gpa/target")
+    @ResponseBody
+    public ResponseEntity<?> calculateTargetGpa(
+            @RequestParam("targetGpa") Double targetGpa,
+            HttpSession session) {
+        String studentId = authSessionHelper.resolveStudentId(session);
+        if (studentId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Session expired. Please log in again."));
+        }
+        if (targetGpa == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Target GPA is required."));
+        }
+        try {
+            return ResponseEntity.ok(gpaSimulationService.calculateTargetGpaPlan(studentId, targetGpa));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
     }
 
     @PostMapping("/gpa/simulate")

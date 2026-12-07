@@ -58,6 +58,25 @@ public class AiService {
         }
 
         GeminiRequest requestBody = GeminiRequest.ofPrompt(prompt);
+        return executeGenerateContent(requestBody);
+    }
+
+    /**
+     * Sends a multimodal prompt containing a text instruction and an attached binary document (e.g., PDF).
+     */
+    public String sendMultimodalPrompt(String prompt, String mimeType, byte[] fileBytes) {
+        if (!StringUtils.hasText(geminiProperties.getKey())) {
+            log.error("Gemini API key is not configured. Set the GEMINI_API_KEY environment variable.");
+            throw new GeminiAuthenticationException("Missing Gemini API key.");
+        }
+        if (fileBytes == null || fileBytes.length == 0) {
+            return sendPrompt(prompt);
+        }
+        String resolvedMime = StringUtils.hasText(mimeType) ? mimeType : "application/pdf";
+        return executeGenerateContent(GeminiRequest.ofMultimodal(prompt, resolvedMime, fileBytes));
+    }
+
+    private String executeGenerateContent(GeminiRequest requestBody) {
 
         try {
             GeminiResponse response = geminiRestClient.post()

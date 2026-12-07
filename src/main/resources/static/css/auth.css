@@ -169,11 +169,13 @@
 .login-card {
     width: 100%;
     max-width: 440px;
-    background: var(--bg-surface);
+    background: var(--glass-bg-elevated);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
     border: 1px solid var(--border-hairline);
     border-radius: var(--radius-xl);
     padding: 32px;
-    box-shadow: var(--shadow-sm);
+    box-shadow: var(--glass-specular), var(--shadow-md);
 }
 
 .login-card.register-card {

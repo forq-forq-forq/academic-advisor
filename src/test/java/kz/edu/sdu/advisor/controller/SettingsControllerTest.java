@@ -63,7 +63,9 @@ class SettingsControllerTest {
                         .with(csrf())
                         .param("currentSemester", "4")
                         .param("careerGoal", "Backend Software Engineer")
-                        .param("pacingStrategy", "FAST_TRACK"))
+                        .param("pacingStrategy", "FAST_TRACK")
+                        .param("telegramHandle", "@aigerim_sdu")
+                        .param("telegramNotificationsEnabled", "true"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/settings"))
                 .andExpect(flash().attribute("settingsSuccess", containsString("Settings saved")));
@@ -72,5 +74,7 @@ class SettingsControllerTest {
         assertThat(updated.getCurrentSemester()).isEqualTo(4);
         assertThat(updated.getCareerGoal()).isEqualTo("Backend Software Engineer");
         assertThat(updated.getPacingStrategy()).isEqualTo("FAST_TRACK");
+        assertThat(updated.getTelegramHandle()).isEqualTo("@aigerim_sdu");
+        assertThat(updated.isTelegramNotificationsEnabled()).isTrue();
     }
 }

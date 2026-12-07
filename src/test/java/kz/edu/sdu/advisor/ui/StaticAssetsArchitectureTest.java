@@ -67,14 +67,14 @@ class StaticAssetsArchitectureTest {
     void staticAssetsExistAndArePubliclyServed() throws Exception {
         for (String css : List.of("common.css", "auth.css", "registration-success.css", "shell.css",
                 "dashboard.css", "planner.css", "profile.css", "faq.css", "gpa.css", "settings.css",
-                "copilot.css", "advisor.css")) {
+                "copilot.css", "advisor.css", "shared-plan.css")) {
             assertThat(Files.exists(CSS_DIR.resolve(css))).isTrue();
             mockMvc.perform(get("/css/" + css))
                     .andExpect(status().isOk());
         }
 
         for (String js : List.of("theme-init.js", "common.js", "shell.js", "login.js", "register.js",
-                "dashboard.js", "planner.js", "profile.js", "faq.js", "gpa.js", "settings.js", "copilot.js")) {
+                "dashboard.js", "planner.js", "profile.js", "faq.js", "gpa.js", "settings.js", "copilot.js", "advisor.js")) {
             assertThat(Files.exists(JS_DIR.resolve(js))).isTrue();
             mockMvc.perform(get("/js/" + js))
                     .andExpect(status().isOk());

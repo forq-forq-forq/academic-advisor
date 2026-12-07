@@ -290,3 +290,139 @@
     border-left: 4px solid var(--success);
     color: var(--success);
 }
+
+.gpa-sub-hint {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    display: block;
+    margin-top: 0.15rem;
+}
+
+.risk-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+}
+
+.risk-pill {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.14rem 0.48rem;
+    border-radius: 9999px;
+}
+
+.risk-pill.tier-safe { background: var(--success-soft); color: var(--success); border: 1px solid var(--success-border); }
+.risk-pill.tier-moderate { background: var(--warning-soft); color: var(--warning); border: 1px solid var(--warning-border); }
+.risk-pill.tier-risky { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-border); }
+
+.effort-meta {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+}
+
+.target-gpa-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.target-gpa-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.target-gpa-header h3 {
+    font-size: 0.98rem;
+    font-weight: 700;
+}
+
+.target-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.target-gpa-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+}
+
+.target-input-label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.target-input {
+    width: 110px;
+    padding: 0.45rem 0.65rem;
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+.target-summary-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    padding: 0.75rem 0.95rem;
+    border-radius: 10px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    font-size: 0.84rem;
+}
+
+.target-req-badge {
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.22rem 0.6rem;
+    border-radius: 9999px;
+}
+
+.target-req-badge.req-ok { background: var(--success-soft); color: var(--success); border: 1px solid var(--success-border); }
+.target-req-badge.req-stretch { background: var(--warning-soft); color: var(--warning); border: 1px solid var(--warning-border); }
+
+.target-course-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 0.55rem;
+    margin-top: 0.65rem;
+}
+
+.target-course-pill {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 10px;
+    background: var(--glass-bg);
+    border: 1px solid var(--border-hairline);
+    font-size: 0.78rem;
+}
+
+.target-course-name {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-secondary);
+}
+
+.target-grade-badge {
+    padding: 0.14rem 0.45rem;
+    border-radius: 6px;
+    background: var(--brand-soft);
+    color: var(--brand);
+    border: 1px solid var(--brand-border);
+}

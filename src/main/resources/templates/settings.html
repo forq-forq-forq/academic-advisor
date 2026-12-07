@@ -111,6 +111,32 @@
                             </div>
                         </div>
 
+                        <div class="telegram-box">
+                            <div class="telegram-header">
+                                <div>
+                                    <strong>Telegram Notifications</strong>
+                                    <p class="telegram-desc">Receive alerts when registration opens or your advisor reviews a submitted plan draft.</p>
+                                </div>
+                                <label class="ios-switch" aria-label="Enable Telegram alerts">
+                                    <input type="checkbox"
+                                           id="settings-telegram-enabled"
+                                           name="telegramNotificationsEnabled"
+                                           value="true"
+                                           th:checked="${student.telegramNotificationsEnabled}">
+                                    <span class="ios-switch-slider"></span>
+                                </label>
+                            </div>
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label for="settings-telegram-handle">Telegram @username</label>
+                                <input type="text"
+                                       id="settings-telegram-handle"
+                                       name="telegramHandle"
+                                       class="form-control mono"
+                                       th:value="${student.telegramHandle}"
+                                       placeholder="@sdu_student">
+                            </div>
+                        </div>
+
                         <button type="submit" id="btn-save-settings" class="btn btn-brand">Save Preferences</button>
                     </form>
                 </section>

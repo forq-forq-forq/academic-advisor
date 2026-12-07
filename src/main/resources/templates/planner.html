@@ -37,10 +37,11 @@
                     <span class="planner-toolbar-subtitle">Build a prerequisite-valid semester cart or organize your 4-year roadmap</span>
                 </div>
                 <div class="planner-toolbar-actions">
-                    <div class="planner-view-tabs" role="tablist" aria-label="Planner Views">
+                    <div class="planner-view-tabs segmented-control" role="tablist" aria-label="Planner Views">
+                        <span class="segmented-thumb"></span>
                         <button type="button"
                                 id="tab-cart-view"
-                                class="btn-view-tab active"
+                                class="btn-view-tab segmented-btn active"
                                 role="tab"
                                 aria-selected="true"
                                 onclick="switchPlannerView('cart')">
@@ -48,11 +49,27 @@
                         </button>
                         <button type="button"
                                 id="tab-roadmap-view"
-                                class="btn-view-tab"
+                                class="btn-view-tab segmented-btn"
                                 role="tab"
                                 aria-selected="false"
                                 onclick="switchPlannerView('roadmap')">
                             8-Semester Roadmap
+                        </button>
+                        <button type="button"
+                                id="tab-graph-view"
+                                class="btn-view-tab segmented-btn"
+                                role="tab"
+                                aria-selected="false"
+                                onclick="switchPlannerView('graph')">
+                            Degree Map
+                        </button>
+                        <button type="button"
+                                id="tab-compare-view"
+                                class="btn-view-tab segmented-btn"
+                                role="tab"
+                                aria-selected="false"
+                                onclick="switchPlannerView('compare')">
+                            Compare Drafts
                         </button>
                     </div>
                     <button type="button"
@@ -138,10 +155,13 @@
                     <div class="workload-section">
                         <div class="workload-header">
                             <span>Workload Balance</span>
-                            <span id="workload-badge"
-                                  class="workload-badge"
-                                  th:classappend="'state-' + ${#strings.toLowerCase(cart.workloadState)}"
-                                  th:text="${cart.workloadState}">Light</span>
+                            <div class="workload-pills-right">
+                                <span id="cart-effort-pill" class="effort-pill tabular-nums">~0 hrs/wk</span>
+                                <span id="workload-badge"
+                                      class="workload-badge"
+                                      th:classappend="'state-' + ${#strings.toLowerCase(cart.workloadState)}"
+                                      th:text="${cart.workloadState}">Light</span>
+                            </div>
                         </div>
                         <div class="progress-track" role="progressbar"
                              aria-valuemin="0"
@@ -273,14 +293,28 @@
                                         <span class="course-code" th:text="${draft.name}">Safe plan</span>
                                         <span class="credit-tag tabular-nums" th:text="${draft.totalCredits + ' ECTS'}">20 ECTS</span>
                                         <span class="badge-type" th:text="${draft.pacingStrategy}">BALANCED</span>
+                                        <span class="approval-pill"
+                                              th:classappend="'status-' + ${#strings.toLowerCase(draft.approvalStatus)}"
+                                              th:text="${draft.approvalStatus}">DRAFT</span>
                                     </div>
                                     <span class="course-name" th:text="${draft.cartCodesSummary}">CSS215, INF202</span>
+                                    <span class="advisor-comment-line" th:if="${draft.advisorComment != null and !#strings.isEmpty(draft.advisorComment)}"
+                                          th:text="${'Advisor note: ' + draft.advisorComment}"></span>
                                 </div>
                                 <div class="draft-item-actions">
                                     <button type="button"
                                             class="btn-course-details"
                                             th:attr="data-draft-id=${draft.id}"
                                             onclick="loadPlanDraft(this.getAttribute('data-draft-id'))">Load</button>
+                                    <button type="button"
+                                            class="btn-course-details"
+                                            th:attr="data-draft-id=${draft.id}"
+                                            onclick="sharePlanDraft(this.getAttribute('data-draft-id'))">Share</button>
+                                    <button type="button"
+                                            class="btn-course-details btn-submit-draft"
+                                            th:if="${draft.approvalStatus != 'SUBMITTED' and draft.approvalStatus != 'APPROVED'}"
+                                            th:attr="data-draft-id=${draft.id}"
+                                            onclick="submitPlanDraft(this.getAttribute('data-draft-id'))">Submit</button>
                                     <button type="button"
                                             class="btn-cancel-enrolled"
                                             th:attr="data-draft-id=${draft.id}"
@@ -320,6 +354,14 @@
                                   th:text="${roadmap.seasonConflictCount > 0 ? (roadmap.seasonConflictCount + ' Season Mismatch(es)') : '✓ Seasons Compatible'}">
                                 ✓ Seasons Compatible
                             </span>
+                            <button type="button"
+                                    id="btn-undo-roadmap"
+                                    class="btn btn-secondary btn-sm"
+                                    disabled
+                                    onclick="undoRoadmapMove()"
+                                    title="Undo last roadmap move (Cmd/Ctrl+Z)">
+                                Undo ⌘Z
+                            </button>
                             <a th:href="@{/planner/export/pdf(scope='roadmap')}"
                                id="btn-export-roadmap-pdf"
                                class="btn-copy-codes btn-export-pdf"
@@ -435,6 +477,49 @@
                                 </div>
                             </div>
                         </div>
+                    </div>
+                </section>
+
+                <!-- Full 8-Semester Curriculum Dependency Graph -->
+                <section id="curriculum-graph-section" class="panel curriculum-graph-panel" aria-label="Full Curriculum Prerequisite Graph" style="display: none;">
+                    <div class="roadmap-header">
+                        <div>
+                            <h2 class="cart-title">Degree Dependency Map (Semesters 1–8)</h2>
+                            <p class="roadmap-subtitle">Explore every prerequisite chain across your 4-year degree. Highlighted gold paths mark the longest critical dependency chain; click any node to inspect.</p>
+                        </div>
+                        <div class="graph-legend">
+                            <span class="legend-chip chip-critical">Critical Path</span>
+                            <span class="legend-chip chip-completed">Completed</span>
+                            <span class="legend-chip chip-enrolled">Enrolled</span>
+                            <span class="legend-chip chip-planned">Planned</span>
+                        </div>
+                    </div>
+                    <div id="critical-path-summary" class="critical-path-banner"></div>
+                    <div id="full-curriculum-svg-host" class="curriculum-svg-scroll"></div>
+                </section>
+
+                <!-- Side-by-Side Plan Draft Diff Comparison -->
+                <section id="compare-drafts-section" class="panel compare-drafts-panel" aria-label="Compare Saved Plan Drafts" style="display: none;">
+                    <div class="roadmap-header">
+                        <div>
+                            <h2 class="cart-title">Compare Saved Plan Drafts</h2>
+                            <p class="roadmap-subtitle">Compare credits, estimated weekly hours, average difficulty, Year 4 internship load, and course differences side-by-side.</p>
+                        </div>
+                    </div>
+                    <div class="compare-selectors">
+                        <div class="compare-select-group">
+                            <label for="compare-left-select">Plan A</label>
+                            <select id="compare-left-select" class="catalog-select"></select>
+                        </div>
+                        <span class="compare-vs-badge">VS</span>
+                        <div class="compare-select-group">
+                            <label for="compare-right-select" >Plan B</label>
+                            <select id="compare-right-select" class="catalog-select"></select>
+                        </div>
+                        <button type="button" id="btn-compare-drafts" class="btn btn-brand btn-sm" onclick="runDraftComparison()">Compare Plans</button>
+                    </div>
+                    <div id="plan-diff-result" class="plan-diff-result">
+                        <div class="cart-placeholder">Save at least two drafts (e.g. "Safe plan" and "Ambitious plan") and click Compare Plans.</div>
                     </div>
                 </section>
             </div>

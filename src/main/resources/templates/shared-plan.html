@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shared Academic Plan — SDU Academic Advisor</title>
+    <script th:src="@{/js/theme-init.js}"></script>
+    <link rel="stylesheet" th:href="@{/css/common.css}">
+    <link rel="stylesheet" th:href="@{/css/tailwind-utilities.css}">
+    <link rel="stylesheet" th:href="@{/css/shared-plan.css}">
+    <script th:src="@{/js/tailwind-config.js}" defer></script>
+    <script th:src="@{/js/common.js}" defer></script>
+</head>
+<body class="font-sans antialiased shared-body">
+<main class="shared-container">
+    <header class="shared-topbar panel stagger-in">
+        <div>
+            <span class="shared-eyebrow">SDU Academic Advisor · Read-Only Shared Plan</span>
+            <h1 th:if="${!notFound}" th:text="${plan.draftName}">Safe plan</h1>
+            <h1 th:if="${notFound}">Shared Plan Unavailable</h1>
+            <p class="shared-meta" th:if="${!notFound}">
+                <strong th:text="${plan.studentName}">John Doe</strong> ·
+                <span th:text="${plan.majorName}">Information Systems</span> ·
+                <span th:text="${plan.pacingStrategy}">BALANCED</span>
+            </p>
+        </div>
+        <div class="shared-actions">
+            <a th:href="@{/planner}" class="btn btn-brand">Open My Planner</a>
+        </div>
+    </header>
+
+    <section class="panel stagger-in" th:if="${notFound}">
+        <p class="shared-error" th:text="${errorMessage}">Shared plan link not found or expired.</p>
+    </section>
+
+    <div th:if="${!notFound}" class="shared-content-stack">
+        <section class="shared-kpi-grid">
+            <div class="panel bento-card stagger-in shared-kpi">
+                <span class="shared-kpi-label">Total Planned Credits</span>
+                <strong class="shared-kpi-val tabular-nums" th:text="${plan.totalCredits + ' ECTS'}">20 ECTS</strong>
+            </div>
+            <div class="panel bento-card stagger-in shared-kpi">
+                <span class="shared-kpi-label">Semester Cart Credits</span>
+                <strong class="shared-kpi-val tabular-nums" th:text="${plan.cartCredits + ' ECTS'}">20 ECTS</strong>
+            </div>
+            <div class="panel bento-card stagger-in shared-kpi">
+                <span class="shared-kpi-label">Estimated Weekly Effort</span>
+                <strong class="shared-kpi-val tabular-nums" th:text="${'~' + #numbers.formatDecimal(plan.estimatedWeeklyHours, 1, 0) + ' hrs/wk'}">~38 hrs/wk</strong>
+            </div>
+            <div class="panel bento-card stagger-in shared-kpi">
+                <span class="shared-kpi-label">Approval Status</span>
+                <strong class="shared-kpi-val" th:text="${plan.approvalStatus}">DRAFT</strong>
+            </div>
+        </section>
+
+        <section class="panel stagger-in" th:if="${!#lists.isEmpty(plan.cartCourses)}">
+            <h2 class="shared-section-title">Upcoming Semester Selection</h2>
+            <table class="shared-table">
+                <thead>
+                <tr>
+                    <th>Code</th>
+                    <th>Course</th>
+                    <th>Credits</th>
+                    <th>Difficulty</th>
+                    <th>Season</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="c : ${plan.cartCourses}">
+                    <td class="mono" th:text="${c.code}">CSS215</td>
+                    <td th:text="${c.name}">Introduction to Algorithms</td>
+                    <td class="tabular-nums" th:text="${c.credits + ' ECTS'}">5 ECTS</td>
+                    <td class="tabular-nums" th:text="${c.difficulty + '/5'}">4/5</td>
+                    <td th:text="${c.season}">BOTH</td>
+                </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <section class="panel stagger-in" th:if="${!#maps.isEmpty(plan.roadmapBySemester)}">
+            <h2 class="shared-section-title">Multi-Semester Roadmap Snapshot</h2>
+            <div class="shared-semesters-grid">
+                <div class="shared-sem-card" th:each="entry : ${plan.roadmapBySemester}">
+                    <h3 th:text="${'Semester ' + entry.key}">Semester 1</h3>
+                    <ul>
+                        <li th:each="c : ${entry.value}">
+                            <span class="mono" th:text="${c.code}">CSS105</span>
+                            <span th:text="${c.name}">Fundamentals of Programming</span>
+                            <span class="tabular-nums shared-cr" th:text="${c.credits + ' ECTS'}">5 ECTS</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+    </div>
+</main>
+</body>
+</html>

@@ -7,6 +7,9 @@ import kz.edu.sdu.advisor.model.CurriculumCourse;
 import kz.edu.sdu.advisor.model.Prerequisite;
 import kz.edu.sdu.advisor.model.RoadmapItem;
 import kz.edu.sdu.advisor.model.Student;
+import kz.edu.sdu.advisor.model.dto.CurriculumGraphDto;
+import kz.edu.sdu.advisor.model.dto.CurriculumGraphNodeDto;
+import kz.edu.sdu.advisor.model.dto.PrerequisiteGraphEdgeDto;
 import kz.edu.sdu.advisor.model.dto.RoadmapBoardDto;
 import kz.edu.sdu.advisor.model.dto.RoadmapCourseCardDto;
 import kz.edu.sdu.advisor.model.dto.RoadmapSemesterDto;
@@ -733,5 +736,86 @@ public class RoadmapService {
             }
         }
         return false;
+    }
+
+    @Transactional(readOnly = true)
+    public CurriculumGraphDto getFullCurriculumGraph(String studentId) {
+        Student student = studentRepository.findByStudentId(studentId)
+                .orElseThrow(() -> new IllegalArgumentException("Student not found: " + studentId));
+        RoadmapBoardDto board = getRoadmap(studentId);
+        Map<Long, RoadmapCourseCardDto> cardById = new LinkedHashMap<>();
+        for (RoadmapSemesterDto sem : board.semesters()) {
+            for (RoadmapCourseCardDto card : sem.courses()) {
+                cardById.put(card.courseId(), card);
+            }
+        }
+
+        Map<Long, List<Course>> prereqMap = loadPrerequisiteMap();
+        Set<Long> graphIds = cardById.keySet();
+        Map<Long, Integer> depths = computeDownstreamDepths(graphIds, prereqMap);
+
+        // Compute transitive downstream unlock counts and edges
+        Map<Long, List<Long>> directDependents = new HashMap<>();
+        List<PrerequisiteGraphEdgeDto> edges = new ArrayList<>();
+        for (Long cid : graphIds) {
+            RoadmapCourseCardDto targetCard = cardById.get(cid);
+            for (Course req : prereqMap.getOrDefault(cid, List.of())) {
+                if (req != null && graphIds.contains(req.getId())) {
+                    directDependents.computeIfAbsent(req.getId(), k -> new ArrayList<>()).add(cid);
+                    edges.add(new PrerequisiteGraphEdgeDto(req.getCode(), targetCard.code()));
+                }
+            }
+        }
+
+        // Longest chain trace -> criticalPathIds
+        int maxDepth = depths.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+        Set<Long> criticalIds = new HashSet<>();
+        List<String> criticalCodes = new ArrayList<>();
+        Long currentCritical = cardById.values().stream()
+                .filter(c -> depths.getOrDefault(c.courseId(), 0) == maxDepth)
+                .min(Comparator.comparingInt(RoadmapCourseCardDto::semester).thenComparing(RoadmapCourseCardDto::code))
+                .map(RoadmapCourseCardDto::courseId)
+                .orElse(null);
+        while (currentCritical != null && criticalIds.add(currentCritical)) {
+            RoadmapCourseCardDto c = cardById.get(currentCritical);
+            if (c != null) criticalCodes.add(c.code());
+            int curDepth = depths.getOrDefault(currentCritical, 0);
+            if (curDepth <= 0) break;
+            currentCritical = directDependents.getOrDefault(currentCritical, List.of()).stream()
+                    .filter(nextId -> depths.getOrDefault(nextId, 0) == curDepth - 1)
+                    .min(Comparator.comparing(id -> cardById.get(id).code()))
+                    .orElse(null);
+        }
+
+        List<CurriculumGraphNodeDto> nodes = cardById.values().stream()
+                .map(card -> new CurriculumGraphNodeDto(
+                        card.courseId(),
+                        card.code(),
+                        card.name(),
+                        card.credits(),
+                        card.semester(),
+                        card.difficulty(),
+                        card.courseType(),
+                        card.status(),
+                        countTransitiveDependents(card.courseId(), directDependents),
+                        criticalIds.contains(card.courseId())
+                ))
+                .sorted(Comparator.comparingInt(CurriculumGraphNodeDto::semester).thenComparing(CurriculumGraphNodeDto::code))
+                .toList();
+
+        return new CurriculumGraphDto(nodes, edges, criticalCodes, nodes.size());
+    }
+
+    private int countTransitiveDependents(Long rootId, Map<Long, List<Long>> directDependents) {
+        Set<Long> visited = new HashSet<>();
+        List<Long> queue = new ArrayList<>(directDependents.getOrDefault(rootId, List.of()));
+        int idx = 0;
+        while (idx < queue.size()) {
+            Long next = queue.get(idx++);
+            if (visited.add(next)) {
+                queue.addAll(directDependents.getOrDefault(next, List.of()));
+            }
+        }
+        return visited.size();
     }
 }

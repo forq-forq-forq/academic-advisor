@@ -226,3 +226,91 @@
 .profile-draft-header { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
 .draft-strategy-tag { font-size: 0.68rem; font-weight: 700; background: var(--bg-surface); border: 1px solid var(--border-hairline); color: var(--text-secondary); padding: 0.1rem 0.42rem; border-radius: 4px; }
 .profile-draft-summary { font-size: 0.8rem; color: var(--text-muted); }
+
+.doc-import-box {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    border-radius: 12px;
+    padding: 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+.doc-import-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.84rem;
+}
+
+.doc-import-note {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    line-height: 1.4;
+}
+
+.badge-verified {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.14rem 0.48rem;
+    border-radius: 9999px;
+    background: var(--success-soft);
+    color: var(--success);
+    border: 1px solid var(--success-border);
+}
+
+.approval-badge {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.12rem 0.45rem;
+    border-radius: 9999px;
+    text-transform: uppercase;
+}
+
+.approval-badge.status-draft { background: var(--bg-surface); border: 1px solid var(--border-hairline); color: var(--text-muted); }
+.approval-badge.status-submitted { background: var(--info-soft); border: 1px solid var(--info-border); color: var(--info); }
+.approval-badge.status-approved { background: var(--success-soft); border: 1px solid var(--success-border); color: var(--success); }
+.approval-badge.status-rejected { background: var(--danger-soft); border: 1px solid var(--danger-border); color: var(--danger); }
+
+.advisor-feedback-note {
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+    background: var(--bg-surface);
+    border-left: 3px solid var(--brand);
+    padding: 0.35rem 0.55rem;
+    border-radius: 4px;
+    margin-top: 0.25rem;
+}
+
+.shared-link-anchor {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--brand);
+    text-decoration: none;
+    margin-top: 0.15rem;
+}
+
+.shared-link-anchor:hover { text-decoration: underline; }
+
+.btn-submit-advisor {
+    background: var(--brand-soft);
+    color: var(--brand);
+    border-color: var(--brand-border);
+}
+
+.replace-checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.replace-checkbox-row input {
+    width: auto;
+    margin: 0;
+}

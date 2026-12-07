@@ -92,7 +92,7 @@
             <!-- 12-Column Bento Grid -->
             <div class="bento-grid">
                 <!-- Bento Tile 1: Cumulative GPA Hero + Standing -->
-                <section class="panel bento-tile bento-gpa" aria-label="Academic Standing Overview">
+                <section class="panel bento-card bento-tile bento-gpa stagger-in" aria-label="Academic Standing Overview">
                     <div class="panel-title">
                         <span class="panel-title-group">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg>
@@ -107,7 +107,10 @@
                     <div class="gpa-hero-block">
                         <span class="gpa-label">Cumulative GPA</span>
                         <div class="gpa-value-row">
-                            <span id="gpa-display" class="gpa-value tabular-nums" th:text="${standing.formattedGpa}">3.80</span>
+                            <span id="gpa-display"
+                                  class="gpa-value tabular-nums"
+                                  th:attr="data-countup=${standing.gpa},data-decimals='2'"
+                                  th:text="${standing.formattedGpa}">3.80</span>
                             <span class="gpa-scale">/ 4.00</span>
                         </div>
                         <span class="gpa-caption">Calculated from recorded transcript grades</span>
@@ -134,7 +137,7 @@
                 </section>
 
                 <!-- Bento Tile 2: GPA Trend Area/Sparkline Chart -->
-                <section class="panel bento-tile bento-trend" aria-label="GPA Trajectory">
+                <section class="panel bento-card bento-tile bento-trend stagger-in" aria-label="GPA Trajectory">
                     <div class="panel-title">
                         <span class="panel-title-group">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
@@ -149,7 +152,7 @@
                 </section>
 
                 <!-- Bento Tile 3: Degree ECTS Progress Ring -->
-                <section class="panel bento-tile bento-progress" aria-label="Degree Completion Progress">
+                <section class="panel bento-card bento-tile bento-progress stagger-in" aria-label="Degree Completion Progress">
                     <div class="panel-title">
                         <span class="panel-title-group">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
