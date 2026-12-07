@@ -34,6 +34,24 @@ public class PlanDraft {
     @Column(name = "items_json", nullable = false, columnDefinition = "TEXT")
     private String itemsJson;
 
+    @Column(name = "share_token", unique = true, length = 64)
+    private String shareToken;
+
+    @Column(name = "approval_status", nullable = false, length = 24)
+    private String approvalStatus = "DRAFT";
+
+    @Column(name = "advisor_comment", length = 500)
+    private String advisorComment;
+
+    @Column(name = "reviewed_by", length = 64)
+    private String reviewedBy;
+
+    @Column(name = "submitted_at")
+    private LocalDateTime submittedAt;
+
+    @Column(name = "reviewed_at")
+    private LocalDateTime reviewedAt;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 

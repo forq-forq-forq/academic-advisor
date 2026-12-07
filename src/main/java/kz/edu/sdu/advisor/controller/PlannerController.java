@@ -266,6 +266,101 @@ public class PlannerController {
         }
     }
 
+    @PostMapping("/planner/drafts/{draftId}/share")
+    public Object sharePlanDraft(
+            @PathVariable("draftId") Long draftId,
+            @RequestParam(value = "redirect", required = false) String redirect,
+            HttpSession session) {
+        String studentId = resolveStudentId(session);
+        if (studentId == null) {
+            if (redirect != null && !redirect.isBlank()) {
+                return "redirect:/login";
+            }
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Session expired. Please log in again."));
+        }
+        try {
+            PlanDraftDto shared = planDraftService.generateShareLink(studentId, draftId);
+            String shareUrl = "/shared/plans/" + shared.shareToken();
+            if (redirect != null && !redirect.isBlank()) {
+                return "redirect:" + (redirect.startsWith("/") ? redirect : "/" + redirect);
+            }
+            return ResponseEntity.ok(Map.of(
+                    "draft", shared,
+                    "shareUrl", shareUrl,
+                    "drafts", planDraftService.getDrafts(studentId)
+            ));
+        } catch (IllegalArgumentException ex) {
+            if (redirect != null && !redirect.isBlank()) {
+                return "redirect:" + (redirect.startsWith("/") ? redirect : "/" + redirect);
+            }
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/planner/drafts/{draftId}/submit")
+    public Object submitPlanDraft(
+            @PathVariable("draftId") Long draftId,
+            @RequestParam(value = "redirect", required = false) String redirect,
+            HttpSession session) {
+        String studentId = resolveStudentId(session);
+        if (studentId == null) {
+            if (redirect != null && !redirect.isBlank()) {
+                return "redirect:/login";
+            }
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Session expired. Please log in again."));
+        }
+        try {
+            PlanDraftDto submitted = planDraftService.submitForApproval(studentId, draftId);
+            if (redirect != null && !redirect.isBlank()) {
+                return "redirect:" + (redirect.startsWith("/") ? redirect : "/" + redirect);
+            }
+            return ResponseEntity.ok(Map.of(
+                    "draft", submitted,
+                    "drafts", planDraftService.getDrafts(studentId)
+            ));
+        } catch (IllegalArgumentException ex) {
+            if (redirect != null && !redirect.isBlank()) {
+                return "redirect:" + (redirect.startsWith("/") ? redirect : "/" + redirect);
+            }
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
+    }
+
+    @GetMapping("/planner/drafts/compare")
+    @ResponseBody
+    public ResponseEntity<?> comparePlanDrafts(
+            @RequestParam("leftId") Long leftId,
+            @RequestParam("rightId") Long rightId,
+            HttpSession session) {
+        String studentId = resolveStudentId(session);
+        if (studentId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Session expired. Please log in again."));
+        }
+        try {
+            return ResponseEntity.ok(planDraftService.compareDrafts(studentId, leftId, rightId));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
+    }
+
+    @GetMapping("/planner/curriculum-graph")
+    @ResponseBody
+    public ResponseEntity<?> getFullCurriculumGraph(HttpSession session) {
+        String studentId = resolveStudentId(session);
+        if (studentId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Session expired. Please log in again."));
+        }
+        try {
+            return ResponseEntity.ok(roadmapService.getFullCurriculumGraph(studentId));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
+    }
+
     @GetMapping("/planner/catalog")
     @ResponseBody
     public ResponseEntity<?> searchCatalog(

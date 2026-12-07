@@ -127,4 +127,25 @@ class GpaSimulationServiceTest {
         assertThat(probationSim.riskLevel()).isEqualTo("PROBATION_DANGER");
         assertThat(probationSim.probationWarningMessage()).contains("below 2.00");
     }
+
+    @Test
+    @DisplayName("US-27 & US-28: Target GPA calculator and course risk insights compute grade paths and weekly effort")
+    void targetGpaAndRiskInsights_computeValidGradePlan() {
+        cartItemRepository.deleteAll();
+        Course inf202 = courseRepository.findByCode("INF202").orElseThrow();
+        Course mde163 = courseRepository.findByCode("MDE163").orElseThrow(); // difficulty 1
+        cartService.addCourse("240103000", inf202.getId());
+        cartService.addCourse("240103000", mde163.getId());
+
+        var targetPlan = gpaSimulationService.calculateTargetGpaPlan("240103000", 3.80);
+        assertThat(targetPlan.achievableThisSemester()).isTrue();
+        assertThat(targetPlan.simulatedCredits()).isEqualTo(10);
+        assertThat(targetPlan.coursePlan()).hasSize(2);
+        assertThat(targetPlan.summaryMessage()).contains("3.80");
+
+        var risks = gpaSimulationService.getCourseRiskInsights("240103000");
+        assertThat(risks).hasSize(2);
+        assertThat(risks).anyMatch(r -> "MDE163".equals(r.code()) && "SAFE".equals(r.riskTier()));
+        assertThat(risks).allMatch(r -> r.estimatedWeeklyHours() > 0);
+    }
 }

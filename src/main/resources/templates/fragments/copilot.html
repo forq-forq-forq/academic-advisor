@@ -50,7 +50,16 @@
             </div>
         </div>
 
-        <div class="copilot-body">
+        <div class="copilot-mode-bar" role="tablist" aria-label="AI Copilot Modes">
+            <div class="segmented-control copilot-segmented">
+                <span class="segmented-thumb"></span>
+                <button type="button" class="segmented-btn active" data-copilot-mode="chat">Chat</button>
+                <button type="button" class="segmented-btn" data-copilot-mode="syllabus">Syllabus PDF</button>
+                <button type="button" class="segmented-btn" data-copilot-mode="job">Job Match</button>
+            </div>
+        </div>
+
+        <div class="copilot-body" id="copilot-panel-chat">
             <div id="chat-window">
                 <div class="welcome-hint" id="welcome-hint">
                     <span class="copilot-welcome-badge">AI Assistant</span>
@@ -73,6 +82,28 @@
                           aria-label="Chat message input"></textarea>
                 <button id="send-btn" type="button">Send</button>
             </div>
+        </div>
+
+        <div class="copilot-tool-panel" id="copilot-panel-syllabus" style="display: none;">
+            <p class="copilot-tool-desc">Upload any elective PDF syllabus to estimate weekly hours, difficulty tier, tech stack, and career relevance.</p>
+            <form id="copilot-syllabus-form" class="copilot-tool-form" enctype="multipart/form-data">
+                <input type="text" id="syllabus-course-hint" class="copilot-input" placeholder="Optional course code/title (e.g., INF345)">
+                <label class="copilot-upload-box" for="syllabus-file-input">
+                    <input type="file" id="syllabus-file-input" name="file" accept=".pdf,.txt,application/pdf,text/plain" required>
+                    <span id="syllabus-file-label">Choose Syllabus PDF or TXT</span>
+                </label>
+                <button type="submit" id="btn-analyze-syllabus" class="btn btn-ai">Analyze Syllabus</button>
+            </form>
+            <div id="syllabus-result-area" class="copilot-tool-result"></div>
+        </div>
+
+        <div class="copilot-tool-panel" id="copilot-panel-job" style="display: none;">
+            <p class="copilot-tool-desc">Paste a LinkedIn or job description below to extract required skills and rank the best matching SDU electives.</p>
+            <form id="copilot-job-form" class="copilot-tool-form">
+                <textarea id="job-description-input" class="copilot-textarea" rows="5" placeholder="Paste role requirements (e.g., Java, Spring Boot, PostgreSQL, Docker, Kubernetes, CI/CD, Microservices)…" required></textarea>
+                <button type="submit" id="btn-match-job" class="btn btn-ai">Map Job Skills to Courses</button>
+            </form>
+            <div id="job-result-area" class="copilot-tool-result"></div>
         </div>
     </aside>
 </div>

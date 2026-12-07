@@ -15,6 +15,7 @@
     <script th:src="@{/js/tailwind-config.js}" defer></script>
     <script th:src="@{/js/common.js}" defer></script>
     <script th:src="@{/js/shell.js}" defer></script>
+    <script th:src="@{/js/advisor.js}" defer></script>
     <script th:src="@{/js/copilot.js}" defer></script>
 </head>
 <body class="font-sans antialiased">
@@ -23,10 +24,92 @@
     <div th:replace="~{fragments/shell :: sidebar('advisor', ${student})}"></div>
 
     <div class="app-main-wrap">
-        <div th:replace="~{fragments/shell :: topbar('Advisor Portal', 'Role-protected faculty advising roster')}"></div>
+        <div th:replace="~{fragments/shell :: topbar('Advisor Portal', 'Student plan review workflow &amp; assigned advising roster')}"></div>
 
-        <main class="app-content">
-            <section class="panel advisor-panel">
+        <main class="app-content advisor-stack">
+            <div th:if="${advisorSuccess}" class="flash-banner flash-success" role="status" th:text="${advisorSuccess}"></div>
+            <div th:if="${advisorError}" class="flash-banner flash-error" role="alert" th:text="${advisorError}"></div>
+
+            <!-- Advisor KPI Summary Bento -->
+            <div class="advisor-kpi-grid">
+                <div class="panel bento-card stagger-in advisor-kpi">
+                    <span class="kpi-label">Pending Review</span>
+                    <strong class="kpi-value tabular-nums" th:text="${pendingCount}">0</strong>
+                </div>
+                <div class="panel bento-card stagger-in advisor-kpi">
+                    <span class="kpi-label">Approved Plans</span>
+                    <strong class="kpi-value kpi-ok tabular-nums" th:text="${approvedCount}">0</strong>
+                </div>
+                <div class="panel bento-card stagger-in advisor-kpi">
+                    <span class="kpi-label">Changes Requested</span>
+                    <strong class="kpi-value kpi-warn tabular-nums" th:text="${rejectedCount}">0</strong>
+                </div>
+            </div>
+
+            <!-- Plan Draft Review Queue (US-47, US-48) -->
+            <section class="panel advisor-panel stagger-in" aria-label="Submitted Plan Drafts Queue">
+                <div class="panel-title">
+                    <span class="panel-title-group">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                        <span>Submitted Study Plan Queue</span>
+                    </span>
+                    <div class="segmented-control" id="advisor-filter-tabs">
+                        <span class="segmented-thumb"></span>
+                        <button type="button" class="segmented-btn active" data-review-filter="ALL">All</button>
+                        <button type="button" class="segmented-btn" data-review-filter="SUBMITTED">Pending</button>
+                        <button type="button" class="segmented-btn" data-review-filter="APPROVED">Approved</button>
+                        <button type="button" class="segmented-btn" data-review-filter="REJECTED">Changes</button>
+                    </div>
+                </div>
+
+                <div th:if="${#lists.isEmpty(submissions)}" class="advisor-empty">
+                    No student plan drafts have been submitted for review yet. When a student submits a draft from Planner or Profile, it appears here for sign-off.
+                </div>
+
+                <div class="submission-list" id="advisor-submissions-list" th:if="${!#lists.isEmpty(submissions)}">
+                    <article class="submission-card"
+                             th:each="sub : ${submissions}"
+                             th:attr="data-status=${sub.approvalStatus}">
+                        <div class="submission-head">
+                            <div class="submission-student">
+                                <strong th:text="${sub.studentName}">John Doe</strong>
+                                <span class="mono sub-id" th:text="${sub.studentId}">240103000</span>
+                                <span class="sub-major" th:text="${sub.majorName + ' · GPA ' + sub.formattedGpa}">Information Systems · GPA 3.80</span>
+                            </div>
+                            <div class="submission-badges">
+                                <span class="sub-status-pill"
+                                      th:classappend="'st-' + ${#strings.toLowerCase(sub.approvalStatus)}"
+                                      th:text="${sub.approvalStatus}">SUBMITTED</span>
+                                <span class="sub-meta-pill tabular-nums" th:text="${sub.totalCredits + ' ECTS'}">20 ECTS</span>
+                                <span class="sub-meta-pill" th:text="${sub.pacingStrategy}">BALANCED</span>
+                            </div>
+                        </div>
+
+                        <div class="submission-body">
+                            <div class="submission-plan-title" th:text="${sub.draftName}">Safe plan</div>
+                            <div class="submission-courses mono" th:text="${sub.cartCodesSummary}">CSS215, INF202</div>
+                            <div class="submission-prev-comment" th:if="${sub.advisorComment != null and !#strings.isEmpty(sub.advisorComment)}">
+                                <strong>Last feedback:</strong> <span th:text="${sub.advisorComment}"></span>
+                            </div>
+                        </div>
+
+                        <form th:action="@{'/advisor/drafts/' + ${sub.draftId} + '/review'}" method="post" class="submission-review-form">
+                            <input type="text"
+                                   name="comment"
+                                   class="form-control"
+                                   th:value="${sub.advisorComment}"
+                                   placeholder="Feedback or approval note for the student (required if requesting changes)…">
+                            <div class="submission-actions">
+                                <button type="submit" name="decision" value="APPROVED" class="btn btn-brand btn-sm">Approve Plan</button>
+                                <button type="submit" name="decision" value="REJECTED" class="btn btn-danger-soft btn-sm">Request Changes</button>
+                            </div>
+                        </form>
+                    </article>
+                </div>
+            </section>
+
+            <!-- Assigned Student Roster -->
+            <section class="panel advisor-panel stagger-in">
                 <div class="panel-title">
                     <span class="panel-title-group">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>

@@ -59,6 +59,8 @@ public class SettingsController {
             @RequestParam(value = "currentSemester", required = false) Integer currentSemester,
             @RequestParam(value = "careerGoal", required = false) String careerGoal,
             @RequestParam(value = "pacingStrategy", required = false) String pacingStrategy,
+            @RequestParam(value = "telegramHandle", required = false) String telegramHandle,
+            @RequestParam(value = "telegramNotificationsEnabled", defaultValue = "false") boolean telegramNotificationsEnabled,
             HttpSession session,
             RedirectAttributes redirectAttributes) {
 
@@ -69,6 +71,7 @@ public class SettingsController {
 
         try {
             transcriptService.updateAcademicProfile(studentId, currentSemester, careerGoal, pacingStrategy);
+            transcriptService.updateTelegramPreferences(studentId, telegramHandle, telegramNotificationsEnabled);
             redirectAttributes.addFlashAttribute("settingsSuccess", "Settings saved successfully.");
         } catch (IllegalArgumentException ex) {
             redirectAttributes.addFlashAttribute("settingsError", ex.getMessage());

@@ -120,6 +120,49 @@
                     </div>
                     <button type="submit" class="btn btn-secondary w-full">Update Profile</button>
                 </form>
+
+                <!-- AI PDF Transcript Import (US-32) & Language Certificate Exemption (US-33) -->
+                <div class="form-section" id="document-import-section">
+                    <h3 class="sub-heading">Document &amp; Certificate Auto-Import</h3>
+
+                    <form th:action="@{/profile/transcript/import-pdf}" method="post" enctype="multipart/form-data" class="doc-import-box">
+                        <div class="doc-import-header">
+                            <strong>Import Official Transcript PDF (RU / EN)</strong>
+                            <span class="ai-pill-badge">PDF + AI</span>
+                        </div>
+                        <p class="doc-import-note">Extracts completed courses, grades, ECTS credits, GPA, and in-progress (IP) courses from official SDU transcripts in Russian or English.</p>
+                        <input type="file" id="transcript-pdf-file" name="file" accept=".pdf,.txt,application/pdf,text/plain" class="form-control" required>
+                        <label class="replace-checkbox-row" for="replaceExistingTranscript">
+                            <input type="checkbox" id="replaceExistingTranscript" name="replaceExisting" value="true" checked>
+                            <span>Replace existing transcript &amp; enrolled history with this PDF</span>
+                        </label>
+                        <button type="submit" id="btn-import-transcript-pdf" class="btn btn-ai w-full">Parse &amp; Import Transcript</button>
+                    </form>
+
+                    <form th:action="@{/profile/language-certificate}" method="post" enctype="multipart/form-data" class="doc-import-box" style="margin-top:0.75rem;">
+                        <div class="doc-import-header">
+                            <strong>Language Exemption (IELTS / Duolingo / TOEFL)</strong>
+                            <span class="badge-verified" th:if="${student.languageCertificate != null}" th:text="${student.languageCertificate}">IELTS 7.0</span>
+                        </div>
+                        <p class="doc-import-note">Qualifying scores (IELTS &ge; 6.0, Duolingo &ge; 105, TOEFL &ge; 72) exempt MDE190 &amp; MDE191 (10 ECTS).</p>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="langTestType">Test</label>
+                                <select id="langTestType" name="testType" class="form-control">
+                                    <option value="IELTS">IELTS</option>
+                                    <option value="DUOLINGO">Duolingo DET</option>
+                                    <option value="TOEFL">TOEFL iBT</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="langScore">Overall Score</label>
+                                <input type="text" id="langScore" name="score" class="form-control" placeholder="e.g. 7.0 or 120">
+                            </div>
+                        </div>
+                        <input type="file" id="langCertFile" name="file" accept=".pdf,.txt,application/pdf,text/plain" class="form-control">
+                        <button type="submit" id="btn-verify-lang-cert" class="btn btn-brand w-full">Verify &amp; Exempt Language Credits</button>
+                    </form>
+                </div>
             </section>
 
             <!-- Right Column: Completed Courses History & Drafts -->
@@ -197,13 +240,35 @@
                                     <strong th:text="${draft.name}">Safe plan</strong>
                                     <span class="grade-pill tabular-nums" th:text="${draft.totalCredits + ' ECTS'}">20 ECTS</span>
                                     <span class="draft-strategy-tag" th:text="${draft.pacingStrategy}">BALANCED</span>
+                                    <span class="approval-badge"
+                                          th:classappend="'status-' + ${#strings.toLowerCase(draft.approvalStatus)}"
+                                          th:text="${draft.approvalStatus}">DRAFT</span>
                                 </div>
                                 <p class="profile-draft-summary" th:text="${draft.cartCodesSummary}">CSS215, INF202</p>
+                                <p class="advisor-feedback-note" th:if="${draft.advisorComment != null and !#strings.isEmpty(draft.advisorComment)}">
+                                    <strong th:text="${(draft.reviewedBy != null ? draft.reviewedBy : 'Advisor') + ': '}">Advisor: </strong>
+                                    <span th:text="${draft.advisorComment}">Approved cleanly.</span>
+                                </p>
+                                <a th:if="${draft.shareToken != null}"
+                                   th:href="@{'/shared/plans/' + ${draft.shareToken}}"
+                                   class="shared-link-anchor"
+                                   target="_blank"
+                                   rel="noopener">Open Shared Link →</a>
                             </div>
                             <div class="action-row">
                                 <form th:action="@{'/planner/drafts/' + ${draft.id} + '/load'}" method="post">
                                     <input type="hidden" name="redirect" value="/planner">
                                     <button type="submit" class="btn-edit">Load in Planner</button>
+                                </form>
+                                <form th:action="@{'/planner/drafts/' + ${draft.id} + '/share'}" method="post">
+                                    <input type="hidden" name="redirect" value="/profile">
+                                    <button type="submit" class="btn-edit">Share</button>
+                                </form>
+                                <form th:action="@{'/planner/drafts/' + ${draft.id} + '/submit'}"
+                                      method="post"
+                                      th:if="${draft.approvalStatus != 'SUBMITTED' and draft.approvalStatus != 'APPROVED'}">
+                                    <input type="hidden" name="redirect" value="/profile">
+                                    <button type="submit" class="btn-edit btn-submit-advisor">Submit to Advisor</button>
                                 </form>
                                 <form th:action="@{'/planner/drafts/' + ${draft.id} + '/delete'}"
                                       method="post"

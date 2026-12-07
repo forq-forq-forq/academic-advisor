@@ -15,6 +15,7 @@ function renderCart(cart) {
 
     document.getElementById('current-credits').textContent = cart.totalCredits;
     document.getElementById('max-credits').textContent = cart.maxCredits;
+    updateCartEffortPill(cart.items || []);
 
     const badge = document.getElementById('workload-badge');
     badge.textContent = cart.workloadState;
@@ -790,23 +791,43 @@ if (courseDetailBackdrop) {
 function switchPlannerView(viewName) {
     const cartSection = document.getElementById('cart-panel-section');
     const roadmapSection = document.getElementById('roadmap-board-section');
-    const cartTab = document.getElementById('tab-cart-view');
-    const roadmapTab = document.getElementById('tab-roadmap-view');
-    const isRoadmap = viewName === 'roadmap';
+    const graphSection = document.getElementById('curriculum-graph-section');
+    const compareSection = document.getElementById('compare-drafts-section');
 
-    if (cartSection) cartSection.style.display = isRoadmap ? 'none' : 'block';
-    if (roadmapSection) roadmapSection.style.display = isRoadmap ? 'block' : 'none';
-    if (cartTab) {
-        cartTab.classList.toggle('active', !isRoadmap);
-        cartTab.setAttribute('aria-selected', String(!isRoadmap));
+    const tabs = {
+        cart: document.getElementById('tab-cart-view'),
+        roadmap: document.getElementById('tab-roadmap-view'),
+        graph: document.getElementById('tab-graph-view'),
+        compare: document.getElementById('tab-compare-view')
+    };
+
+    const mode = tabs[viewName] ? viewName : 'cart';
+    if (cartSection) cartSection.style.display = mode === 'cart' ? 'block' : 'none';
+    if (roadmapSection) roadmapSection.style.display = mode === 'roadmap' ? 'block' : 'none';
+    if (graphSection) graphSection.style.display = mode === 'graph' ? 'block' : 'none';
+    if (compareSection) compareSection.style.display = mode === 'compare' ? 'block' : 'none';
+
+    Object.entries(tabs).forEach(([key, el]) => {
+        if (!el) return;
+        const active = key === mode;
+        el.classList.toggle('active', active);
+        el.setAttribute('aria-selected', String(active));
+    });
+    if (typeof window.initSegmentedControls === 'function') {
+        window.initSegmentedControls();
     }
-    if (roadmapTab) {
-        roadmapTab.classList.toggle('active', isRoadmap);
-        roadmapTab.setAttribute('aria-selected', String(isRoadmap));
-    }
+
+    if (mode === 'graph') loadAndRenderFullCurriculumGraph();
+    if (mode === 'compare') populateCompareDraftSelects();
 }
 
 let draggedRoadmapCourseId = null;
+const roadmapUndoStack = [];
+
+function updateUndoButtonState() {
+    const btn = document.getElementById('btn-undo-roadmap');
+    if (btn) btn.disabled = roadmapUndoStack.length === 0;
+}
 
 function handleRoadmapDragStart(event) {
     const card = event.currentTarget;
@@ -815,6 +836,10 @@ function handleRoadmapDragStart(event) {
         return;
     }
     draggedRoadmapCourseId = card ? card.getAttribute('data-course-id') : null;
+    if (card) {
+        card.classList.add('is-dragging');
+        card.addEventListener('dragend', () => card.classList.remove('is-dragging'), { once: true });
+    }
     if (event.dataTransfer && draggedRoadmapCourseId) {
         event.dataTransfer.setData('text/plain', draggedRoadmapCourseId);
         event.dataTransfer.effectAllowed = 'move';
@@ -843,8 +868,11 @@ function handleRoadmapDrop(event) {
     }
 }
 
-function moveRoadmapCourse(courseId, targetSemester) {
+function moveRoadmapCourse(courseId, targetSemester, isUndo) {
     hideAlert();
+    const cardEl = document.getElementById('roadmap-card-' + courseId);
+    const prevSemester = cardEl ? cardEl.getAttribute('data-semester') : null;
+
     fetch('/planner/roadmap/move?courseId=' + encodeURIComponent(courseId) + '&targetSemester=' + encodeURIComponent(targetSemester), {
         method: 'POST',
         headers: Object.assign({ 'Accept': 'application/json' }, window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {})
@@ -862,9 +890,23 @@ function moveRoadmapCourse(courseId, targetSemester) {
             return data;
         })
         .then(board => {
-            if (board) renderRoadmapBoard(board);
+            if (board) {
+                if (!isUndo && prevSemester && String(prevSemester) !== String(targetSemester)) {
+                    roadmapUndoStack.push({ courseId: String(courseId), semester: String(prevSemester) });
+                    updateUndoButtonState();
+                }
+                renderRoadmapBoard(board);
+            }
         })
         .catch(() => showAlert('Unable to update roadmap placement.'));
+}
+
+function undoRoadmapMove() {
+    if (roadmapUndoStack.length === 0) return;
+    const prev = roadmapUndoStack.pop();
+    updateUndoButtonState();
+    moveRoadmapCourse(prev.courseId, prev.semester, true);
+    if (window.showToast) window.showToast('Reverted previous roadmap move.', 'info');
 }
 
 function removeRoadmapCourse(courseId) {
@@ -1185,23 +1227,272 @@ function renderPlanDrafts(drafts) {
     }
     emptyEl.style.display = 'none';
     listEl.style.display = 'flex';
-    listEl.innerHTML = drafts.map(d => `
+    listEl.innerHTML = drafts.map(d => {
+        const status = d.approvalStatus || 'DRAFT';
+        const submitBtn = (status !== 'SUBMITTED' && status !== 'APPROVED')
+            ? `<button type="button" class="btn-course-details btn-submit-draft" data-draft-id="${d.id}" onclick="submitPlanDraft(${d.id})">Submit</button>`
+            : '';
+        const commentLine = d.advisorComment
+            ? `<span class="advisor-comment-line">Advisor note: ${escapeHtml(d.advisorComment)}</span>`
+            : '';
+        return `
         <li class="cart-item draft-item" id="draft-item-${d.id}">
             <div class="item-info">
                 <div class="item-code-credits">
                     <span class="course-code">${escapeHtml(d.name)}</span>
                     <span class="credit-tag tabular-nums">${d.totalCredits} ECTS</span>
                     <span class="badge-type">${escapeHtml(d.pacingStrategy || 'BALANCED')}</span>
+                    <span class="approval-pill status-${escapeHtml(status.toLowerCase())}">${escapeHtml(status)}</span>
                 </div>
                 <span class="course-name">${escapeHtml(d.cartCodesSummary || 'Saved plan')}</span>
+                ${commentLine}
             </div>
             <div class="draft-item-actions">
                 <button type="button" class="btn-course-details" data-draft-id="${d.id}" onclick="loadPlanDraft(${d.id})">Load</button>
+                <button type="button" class="btn-course-details" data-draft-id="${d.id}" onclick="sharePlanDraft(${d.id})">Share</button>
+                ${submitBtn}
                 <button type="button" class="btn-cancel-enrolled" data-draft-id="${d.id}" onclick="deletePlanDraft(${d.id})">Delete</button>
             </div>
         </li>
-    `).join('');
+        `;
+    }).join('');
 }
+
+function updateCartEffortPill(items) {
+    const pill = document.getElementById('cart-effort-pill');
+    if (!pill) return;
+    const list = Array.isArray(items) && items.length > 0
+        ? items
+        : Array.from(document.querySelectorAll('#cart-items-list .cart-item')).map(li => ({
+            courseId: (li.id || '').replace('cart-item-', ''),
+            credits: parseInt(li.querySelector('.credit-tag')?.textContent || '0', 10) || 0
+        }));
+
+    let hours = 0;
+    list.forEach(item => {
+        const catEl = document.querySelector(`.catalog-item[data-course-id="${item.courseId}"]`);
+        const diff = catEl ? (parseInt(catEl.getAttribute('data-difficulty') || '3', 10) || 3) : 3;
+        const cr = Number(item.credits || 0);
+        hours += cr * (1.2 + diff * 0.35);
+    });
+    pill.textContent = '~' + Math.round(hours) + ' hrs/wk';
+}
+
+function sharePlanDraft(draftId) {
+    fetch('/planner/drafts/' + encodeURIComponent(draftId) + '/share', {
+        method: 'POST',
+        headers: Object.assign({ 'Accept': 'application/json' }, window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {})
+    })
+        .then(res => res.json().then(body => ({ ok: res.ok, body })))
+        .then(({ ok, body }) => {
+            if (!ok) {
+                showAlert(body.error || 'Could not generate share link.');
+                return;
+            }
+            const fullUrl = window.location.origin + body.shareUrl;
+            if (Array.isArray(body.drafts)) renderPlanDrafts(body.drafts);
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(fullUrl).catch(() => {});
+            }
+            if (window.showToast) window.showToast('Share link ready & copied: ' + body.shareUrl, 'success');
+        })
+        .catch(() => showAlert('Unable to generate shareable link.'));
+}
+
+function submitPlanDraft(draftId) {
+    fetch('/planner/drafts/' + encodeURIComponent(draftId) + '/submit', {
+        method: 'POST',
+        headers: Object.assign({ 'Accept': 'application/json' }, window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {})
+    })
+        .then(res => res.json().then(body => ({ ok: res.ok, body })))
+        .then(({ ok, body }) => {
+            if (!ok) {
+                showAlert(body.error || 'Could not submit draft for advisor review.');
+                return;
+            }
+            if (Array.isArray(body.drafts)) renderPlanDrafts(body.drafts);
+            if (window.showToast) window.showToast('Draft submitted for faculty advisor review!', 'success');
+        })
+        .catch(() => showAlert('Unable to submit draft for advisor review.'));
+}
+
+async function loadAndRenderFullCurriculumGraph() {
+    const host = document.getElementById('full-curriculum-svg-host');
+    const summaryEl = document.getElementById('critical-path-summary');
+    if (!host) return;
+    host.innerHTML = '<div class="skeleton-line" style="width:90%"></div>';
+
+    try {
+        const res = await fetch('/planner/curriculum-graph', { headers: { 'Accept': 'application/json' } });
+        if (!res.ok) {
+            host.innerHTML = '<span class="detail-empty-chain">Could not load degree dependency map.</span>';
+            return;
+        }
+        const graph = await res.json();
+        const nodes = Array.isArray(graph.nodes) ? graph.nodes : [];
+        const edges = Array.isArray(graph.edges) ? graph.edges : [];
+        const criticalCodes = Array.isArray(graph.criticalPathCodes) ? graph.criticalPathCodes : [];
+
+        if (summaryEl) {
+            summaryEl.innerHTML = criticalCodes.length > 0
+                ? `<strong>Longest Critical Prerequisite Chain:</strong> ${criticalCodes.map(c => `<span class="mono">${escapeHtml(c)}</span>`).join(' → ')}`
+                : 'Showing all curriculum courses across Semesters 1–8.';
+        }
+
+        const bySem = new Map();
+        for (let s = 1; s <= 8; s++) bySem.set(s, []);
+        nodes.forEach(n => {
+            const sem = Math.max(1, Math.min(8, Number(n.semester || 1)));
+            bySem.get(sem).push(n);
+        });
+
+        const colW = 144;
+        const nodeW = 114;
+        const nodeH = 44;
+        const padX = 16;
+        const padTop = 36;
+        const rowGap = 56;
+        const maxRows = Math.max(...Array.from(bySem.values()).map(arr => arr.length), 1);
+        const svgW = 8 * colW + padX * 2;
+        const svgH = padTop + maxRows * rowGap + 24;
+
+        const pos = new Map();
+        for (let s = 1; s <= 8; s++) {
+            const list = bySem.get(s);
+            const x = padX + (s - 1) * colW;
+            list.forEach((node, idx) => {
+                pos.set(node.code, { x, y: padTop + idx * rowGap, node });
+            });
+        }
+
+        const colors = {
+            COMPLETED: { fill: 'var(--success-soft)', stroke: 'var(--success)', text: 'var(--success)' },
+            ENROLLED: { fill: 'var(--brand-soft)', stroke: 'var(--brand)', text: 'var(--brand)' },
+            PLANNED: { fill: 'var(--bg-surface)', stroke: 'var(--border-strong)', text: 'var(--text-primary)' }
+        };
+
+        let svg = `<svg width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}" role="img" aria-label="Full 8-semester dependency graph">
+            <defs>
+                <marker id="full-dag-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--text-muted)"/>
+                </marker>
+            </defs>`;
+
+        for (let s = 1; s <= 8; s++) {
+            const x = padX + (s - 1) * colW + nodeW / 2;
+            svg += `<text x="${x}" y="20" text-anchor="middle" fill="var(--text-muted)" font-size="11" font-weight="700">Sem ${s}</text>`;
+        }
+
+        edges.forEach(e => {
+            const f = pos.get(e.fromCode);
+            const t = pos.get(e.toCode);
+            if (!f || !t) return;
+            const isCritical = f.node.criticalPath && t.node.criticalPath;
+            const x1 = f.x + nodeW;
+            const y1 = f.y + nodeH / 2;
+            const x2 = t.x - 2;
+            const y2 = t.y + nodeH / 2;
+            const cx = (x1 + x2) / 2;
+            svg += `<path d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" fill="none" stroke="${isCritical ? 'var(--gold)' : 'var(--text-muted)'}" stroke-width="${isCritical ? 2.4 : 1.3}" opacity="${isCritical ? 0.95 : 0.45}" marker-end="url(#full-dag-arrow)"/>`;
+        });
+
+        pos.forEach(({ x, y, node }) => {
+            const pal = colors[node.status] || colors.PLANNED;
+            const stroke = node.criticalPath ? 'var(--gold)' : pal.stroke;
+            const strokeW = node.criticalPath ? 2.2 : 1.3;
+            svg += `<g class="dag-node-group" data-node-course-id="${node.courseId}">
+                <title>${escapeHtml(node.code + ' — ' + node.name + ' (Unlocks ' + node.unlockCount + ')')}</title>
+                <rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="8" fill="${pal.fill}" stroke="${stroke}" stroke-width="${strokeW}"/>
+                <text x="${x + nodeW / 2}" y="${y + 18}" text-anchor="middle" fill="${pal.text}" font-family="var(--font-mono)" font-size="11" font-weight="700">${escapeHtml(node.code)}</text>
+                <text x="${x + nodeW / 2}" y="${y + 33}" text-anchor="middle" fill="var(--text-muted)" font-size="9">${node.credits} ECTS · unlocks ${node.unlockCount}</text>
+            </g>`;
+        });
+
+        svg += '</svg>';
+        host.innerHTML = svg;
+        host.querySelectorAll('.dag-node-group').forEach(g => {
+            g.addEventListener('click', () => openCourseDetailModal(g.getAttribute('data-node-course-id')));
+        });
+    } catch (err) {
+        host.innerHTML = '<span class="detail-empty-chain">Failed to load degree dependency graph.</span>';
+    }
+}
+
+async function populateCompareDraftSelects() {
+    const leftSel = document.getElementById('compare-left-select');
+    const rightSel = document.getElementById('compare-right-select');
+    if (!leftSel || !rightSel) return;
+
+    try {
+        const res = await fetch('/planner/drafts', { headers: { 'Accept': 'application/json' } });
+        if (!res.ok) return;
+        const drafts = await res.json();
+        const opts = (drafts || []).map(d => `<option value="${d.id}">${escapeHtml(d.name)} (${d.totalCredits} ECTS)</option>`).join('');
+        leftSel.innerHTML = opts;
+        rightSel.innerHTML = opts;
+        if (drafts.length >= 2) {
+            leftSel.selectedIndex = 0;
+            rightSel.selectedIndex = 1;
+            runDraftComparison();
+        }
+    } catch (e) {}
+}
+
+async function runDraftComparison() {
+    const leftId = document.getElementById('compare-left-select')?.value;
+    const rightId = document.getElementById('compare-right-select')?.value;
+    const host = document.getElementById('plan-diff-result');
+    if (!host) return;
+    if (!leftId || !rightId) {
+        host.innerHTML = '<div class="cart-placeholder">Save two drafts first to compare them side-by-side.</div>';
+        return;
+    }
+
+    try {
+        const res = await fetch(`/planner/drafts/compare?leftId=${encodeURIComponent(leftId)}&rightId=${encodeURIComponent(rightId)}`,
+            { headers: { 'Accept': 'application/json' } });
+        const diff = await res.json();
+        if (!res.ok) {
+            host.innerHTML = `<div class="cart-placeholder">${escapeHtml(diff.error || 'Comparison failed.')}</div>`;
+            return;
+        }
+        const renderSide = (s) => `
+            <div class="diff-side-card">
+                <strong>${escapeHtml(s.name)}</strong>
+                <div class="diff-metrics-row">
+                    <span>${escapeHtml(s.pacingStrategy || 'BALANCED')}</span>
+                    <span>· Cart ${s.cartCredits} ECTS</span>
+                    <span>· ~${Math.round(s.estimatedWeeklyHours)} hrs/wk</span>
+                    <span>· Diff ${s.avgDifficulty}/5</span>
+                    <span>· Year 4: ${s.year4Credits} ECTS</span>
+                </div>
+                <div class="mono">${escapeHtml((s.cartCodes || []).join(', ') || 'No cart courses')}</div>
+            </div>`;
+        host.innerHTML = `
+            <div class="diff-recommendation">${escapeHtml(diff.recommendation)}</div>
+            <div class="diff-sides-grid">
+                ${renderSide(diff.left)}
+                ${renderSide(diff.right)}
+            </div>
+            <div class="diff-badges-row">
+                <div><strong>Shared Courses:</strong> <span class="mono">${escapeHtml((diff.sharedCodes || []).join(', ') || 'None')}</span></div>
+                <div><strong>Only in ${escapeHtml(diff.left.name)}:</strong> <span class="mono">${escapeHtml((diff.onlyInLeft || []).join(', ') || 'None')}</span></div>
+                <div><strong>Only in ${escapeHtml(diff.right.name)}:</strong> <span class="mono">${escapeHtml((diff.onlyInRight || []).join(', ') || 'None')}</span></div>
+            </div>`;
+    } catch (e) {
+        host.innerHTML = '<div class="cart-placeholder">Network error while comparing drafts.</div>';
+    }
+}
+
+document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        const roadmapSection = document.getElementById('roadmap-board-section');
+        if (roadmapSection && roadmapSection.style.display !== 'none' && roadmapUndoStack.length > 0) {
+            e.preventDefault();
+            undoRoadmapMove();
+        }
+    }
+});
 
 window.getPageCopilotContext = function getPageCopilotContext() {
     const parts = [];
@@ -1232,8 +1523,10 @@ if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
         filterCatalog();
         initDeepLinkCourseModal();
+        updateCartEffortPill();
     });
 } else {
     filterCatalog();
     initDeepLinkCourseModal();
+    updateCartEffortPill();
 }

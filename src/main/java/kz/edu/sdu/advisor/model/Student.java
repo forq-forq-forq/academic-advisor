@@ -49,6 +49,15 @@ public class Student {
     @Column(name = "pacing_strategy", length = 32)
     private String pacingStrategy = "BALANCED";
 
+    @Column(name = "telegram_handle", length = 64)
+    private String telegramHandle;
+
+    @Column(name = "telegram_notifications_enabled", nullable = false)
+    private boolean telegramNotificationsEnabled = false;
+
+    @Column(name = "language_certificate", length = 120)
+    private String languageCertificate;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "role", length = 30)
     private Role role = Role.STUDENT;

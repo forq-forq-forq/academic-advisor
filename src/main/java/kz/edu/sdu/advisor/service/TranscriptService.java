@@ -138,6 +138,29 @@ public class TranscriptService {
         return studentRepository.save(student);
     }
 
+    @Transactional
+    public Student updateTelegramPreferences(String studentId, String telegramHandle, boolean enabled) {
+        Student student = studentRepository.findByStudentId(studentId)
+                .orElseThrow(() -> new IllegalArgumentException("Student not found: " + studentId));
+
+        String normalized = null;
+        if (StringUtils.hasText(telegramHandle)) {
+            normalized = telegramHandle.trim();
+            if (!normalized.startsWith("@")) {
+                normalized = "@" + normalized;
+            }
+            if (!normalized.matches("^@[A-Za-z0-9_]{3,60}$")) {
+                throw new IllegalArgumentException("Telegram handle must be 3-60 letters, digits, or underscores.");
+            }
+        }
+        if (enabled && normalized == null) {
+            throw new IllegalArgumentException("Enter a Telegram @username before enabling Telegram alerts.");
+        }
+        student.setTelegramHandle(normalized);
+        student.setTelegramNotificationsEnabled(enabled);
+        return studentRepository.save(student);
+    }
+
     public static String normalizeAndValidateGrade(String letterGrade) {
         if (!StringUtils.hasText(letterGrade)) {
             throw new IllegalArgumentException("Letter grade is required.");

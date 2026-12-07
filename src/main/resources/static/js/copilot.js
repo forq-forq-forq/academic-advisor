@@ -450,4 +450,138 @@
         chatWindow.scrollTop = chatWindow.scrollHeight;
         return row;
     }
+
+    // ── Apple Intelligence Multi-Mode Switcher (Chat / Syllabus PDF / Job Match) ──
+    const modeButtons = document.querySelectorAll('[data-copilot-mode]');
+    const panelChat = document.getElementById('copilot-panel-chat');
+    const panelSyllabus = document.getElementById('copilot-panel-syllabus');
+    const panelJob = document.getElementById('copilot-panel-job');
+
+    function setCopilotMode(mode) {
+        if (panelChat) panelChat.style.display = mode === 'chat' ? 'flex' : 'none';
+        if (panelSyllabus) panelSyllabus.style.display = mode === 'syllabus' ? 'flex' : 'none';
+        if (panelJob) panelJob.style.display = mode === 'job' ? 'flex' : 'none';
+    }
+
+    modeButtons.forEach(btn => {
+        btn.addEventListener('click', () => setCopilotMode(btn.getAttribute('data-copilot-mode')));
+    });
+
+    const syllabusForm = document.getElementById('copilot-syllabus-form');
+    const syllabusFileInput = document.getElementById('syllabus-file-input');
+    const syllabusFileLabel = document.getElementById('syllabus-file-label');
+    const syllabusResultArea = document.getElementById('syllabus-result-area');
+
+    if (syllabusFileInput && syllabusFileLabel) {
+        syllabusFileInput.addEventListener('change', () => {
+            const f = syllabusFileInput.files && syllabusFileInput.files[0];
+            syllabusFileLabel.textContent = f ? f.name : 'Choose Syllabus PDF or TXT';
+        });
+    }
+
+    if (syllabusForm && syllabusFileInput && syllabusResultArea) {
+        syllabusForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!syllabusFileInput.files || !syllabusFileInput.files[0]) return;
+            const btn = document.getElementById('btn-analyze-syllabus');
+            if (btn) btn.disabled = true;
+            syllabusResultArea.innerHTML = '<div class="syllabus-result-card"><div class="skeleton-line" style="width:90%"></div><div class="skeleton-line" style="width:65%"></div></div>';
+
+            const fd = new FormData();
+            fd.append('file', syllabusFileInput.files[0]);
+            const hint = document.getElementById('syllabus-course-hint');
+            if (hint && hint.value.trim()) fd.append('courseHint', hint.value.trim());
+
+            try {
+                const res = await fetch('/api/copilot/analyze-syllabus', {
+                    method: 'POST',
+                    headers: window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {},
+                    body: fd
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    syllabusResultArea.innerHTML = `<div class="syllabus-result-card">${window.escapeHtml(data.error || 'Analysis failed.')}</div>`;
+                } else {
+                    const stackHtml = (data.techStack || []).map(s => `<span class="skill-chip">${window.escapeHtml(s)}</span>`).join('');
+                    syllabusResultArea.innerHTML = `
+                        <div class="syllabus-result-card">
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;">
+                                <strong>${window.escapeHtml(data.courseTitle)}</strong>
+                                <span class="copilot-engine-tag">${window.escapeHtml(data.engineUsed)}</span>
+                            </div>
+                            <div class="tool-metrics-row">
+                                <div class="tool-metric-pill"><strong>~${data.estimatedWeeklyHours}h</strong><span>Weekly Load</span></div>
+                                <div class="tool-metric-pill"><strong>${data.estimatedDifficulty}/5</strong><span>Difficulty</span></div>
+                                <div class="tool-metric-pill"><strong>${data.careerRelevanceScore}%</strong><span>Career Fit</span></div>
+                            </div>
+                            <div class="skill-chips-wrap">${stackHtml}</div>
+                            <div><strong>Workload:</strong> ${window.escapeHtml(data.workloadSummary)}</div>
+                            <div><strong>Career Fit:</strong> ${window.escapeHtml(data.careerFitSummary)}</div>
+                        </div>`;
+                }
+            } catch (err) {
+                syllabusResultArea.innerHTML = '<div class="syllabus-result-card">Network error while analyzing syllabus.</div>';
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
+    }
+
+    const jobForm = document.getElementById('copilot-job-form');
+    const jobInput = document.getElementById('job-description-input');
+    const jobResultArea = document.getElementById('job-result-area');
+
+    if (jobForm && jobInput && jobResultArea) {
+        jobForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const text = jobInput.value.trim();
+            if (!text) return;
+            const btn = document.getElementById('btn-match-job');
+            if (btn) btn.disabled = true;
+            jobResultArea.innerHTML = '<div class="job-match-card"><div class="skeleton-line" style="width:88%"></div><div class="skeleton-line" style="width:72%"></div></div>';
+
+            const fd = new URLSearchParams();
+            fd.append('jobDescription', text);
+
+            try {
+                const res = await fetch('/api/copilot/match-job', {
+                    method: 'POST',
+                    headers: Object.assign({ 'Content-Type': 'application/x-www-form-urlencoded' },
+                        window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {}),
+                    body: fd.toString()
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    jobResultArea.innerHTML = `<div class="job-match-card">${window.escapeHtml(data.error || 'Could not match job skills.')}</div>`;
+                } else {
+                    const chips = (data.extractedSkills || []).map(s => `<span class="skill-chip">${window.escapeHtml(s)}</span>`).join('');
+                    let html = `<div class="job-match-card">
+                        <div class="copilot-engine-tag">${window.escapeHtml(data.engineUsed)}</div>
+                        <div>${window.escapeHtml(data.summary)}</div>
+                        <div class="skill-chips-wrap">${chips}</div>
+                    </div>`;
+                    (data.matchedCourses || []).forEach(c => {
+                        const disabled = c.inCart || c.completed || !c.prerequisitesMet;
+                        const label = c.completed ? 'Completed' : (c.inCart ? 'In Cart ✓' : (c.prerequisitesMet ? '+ Add to Cart' : 'Prereqs Pending'));
+                        html += `<div class="copilot-rec-card">
+                            <div class="copilot-rec-header">
+                                <span class="copilot-rec-title">${window.escapeHtml(c.code)} — ${window.escapeHtml(c.name)}</span>
+                                <span class="copilot-rec-meta">${c.relevanceScore}% fit · ${c.credits} ECTS</span>
+                            </div>
+                            <div class="copilot-rec-reason">${window.escapeHtml(c.reason)}</div>
+                            <button type="button" class="copilot-rec-add-btn job-add-btn" data-course-id="${c.courseId}" ${disabled ? 'disabled' : ''}>${label}</button>
+                        </div>`;
+                    });
+                    jobResultArea.innerHTML = html;
+                    jobResultArea.querySelectorAll('.job-add-btn:not([disabled])').forEach(addBtn => {
+                        addBtn.addEventListener('click', () => addRecommendedCourseToCart(addBtn.getAttribute('data-course-id'), addBtn));
+                    });
+                }
+            } catch (err) {
+                jobResultArea.innerHTML = '<div class="job-match-card">Network error while matching job requirements.</div>';
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
+    }
 })();

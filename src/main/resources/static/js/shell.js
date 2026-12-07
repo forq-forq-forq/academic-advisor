@@ -146,7 +146,21 @@
             q ? ((c.code || '').toLowerCase().includes(q) || (c.name || '').toLowerCase().includes(q)) : true
         ).slice(0, q ? 10 : 5);
 
+        const QUICK_ACTIONS = [
+            { title: 'Toggle Light / Dark Theme', subtitle: 'Switch workspace appearance', action: 'theme' },
+            { title: 'Toggle AI Copilot (⌘J)', subtitle: 'Open Chat, Syllabus PDF, or Job Match', action: 'copilot' }
+        ].filter(a => !q || a.title.toLowerCase().includes(q) || a.subtitle.toLowerCase().includes(q));
+
         let html = '';
+        if (QUICK_ACTIONS.length > 0) {
+            html += '<div class="cmd-group-title">Quick Actions</div>';
+            QUICK_ACTIONS.forEach(a => {
+                html += `<button type="button" class="cmd-item" data-cmd-action="${a.action}">
+                    <span class="cmd-item-left"><strong>${window.escapeHtml(a.title)}</strong></span>
+                    <span class="cmd-item-meta">${window.escapeHtml(a.subtitle)}</span>
+                </button>`;
+            });
+        }
         if (matchingPages.length > 0) {
             html += '<div class="cmd-group-title">Pages</div>';
             matchingPages.forEach(p => {
@@ -186,9 +200,19 @@
 
     function activateCommandItem(item) {
         if (!item) return;
+        const cmdAction = item.getAttribute('data-cmd-action');
         const url = item.getAttribute('data-url');
         const courseId = item.getAttribute('data-course-id');
         closeCommandPalette();
+        if (cmdAction === 'theme') {
+            const cur = document.documentElement.getAttribute('data-theme') || 'light';
+            applyTheme(cur === 'dark' ? 'light' : 'dark');
+            return;
+        }
+        if (cmdAction === 'copilot') {
+            if (typeof window.toggleAdvisorCopilot === 'function') window.toggleAdvisorCopilot();
+            return;
+        }
         if (url) {
             window.location.href = url;
         } else if (courseId) {
@@ -291,7 +315,7 @@
             });
         }
 
-        // Global keyboard shortcuts (Cmd/Ctrl+K, Escape)
+        // Global keyboard shortcuts (Cmd/Ctrl+K, Cmd/Ctrl+J, Escape)
         document.addEventListener('keydown', (e) => {
             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
                 e.preventDefault();
@@ -300,6 +324,11 @@
                     closeCommandPalette();
                 } else {
                     openCommandPalette();
+                }
+            } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
+                e.preventDefault();
+                if (typeof window.toggleAdvisorCopilot === 'function') {
+                    window.toggleAdvisorCopilot();
                 }
             } else if (e.key === 'Escape') {
                 closeCommandPalette();

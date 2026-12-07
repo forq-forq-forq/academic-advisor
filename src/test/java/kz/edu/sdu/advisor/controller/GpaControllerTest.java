@@ -128,4 +128,26 @@ class GpaControllerTest {
                 .andExpect(jsonPath("$.scholarshipWarningMessage", containsString("3.00")))
                 .andExpect(jsonPath("$.probationWarningMessage", containsString("2.00")));
     }
+
+    @Test
+    @DisplayName("US-28: POST /gpa/target returns required semester GPA and grade path")
+    void calculateTargetGpa_returnsGradeRoadmap() throws Exception {
+        cartItemRepository.deleteAll();
+        Course inf202 = courseRepository.findByCode("INF202").orElseThrow();
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("authenticatedStudentId", VALID_STUDENT_ID);
+
+        mockMvc.perform(post("/planner/cart/add")
+                        .session(session)
+                        .param("courseId", inf202.getId().toString()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/gpa/target")
+                        .session(session)
+                        .param("targetGpa", "3.80"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetGpa", is(3.8)))
+                .andExpect(jsonPath("$.achievableThisSemester", is(true)))
+                .andExpect(jsonPath("$.coursePlan", hasSize(1)));
+    }
 }

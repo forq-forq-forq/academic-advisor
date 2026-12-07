@@ -62,6 +62,7 @@ public class SecurityConfig {
                                 "/logout",
                                 "/forgot-password",
                                 "/reset-password",
+                                "/shared/**",
                                 "/css/**",
                                 "/js/**",
                                 "/images/**",
@@ -138,7 +139,10 @@ public class SecurityConfig {
                 || uri.startsWith("/planner/courses")
                 || uri.startsWith("/planner/catalog")
                 || uri.startsWith("/planner/enrolled")
+                || uri.startsWith("/planner/curriculum-graph")
                 || uri.startsWith("/gpa/simulate")
+                || uri.startsWith("/gpa/target")
+                || uri.startsWith("/advisor/drafts")
                 || (accept != null && accept.contains("application/json"));
     }
 

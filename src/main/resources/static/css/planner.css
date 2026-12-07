@@ -1262,3 +1262,176 @@
     background: var(--bg-subtle);
     border-top: 1px solid var(--border-hairline);
 }
+
+/* v2.0 Tactile Drag, Effort Pill, Approval Badges, Full Degree Map & Plan Diff */
+.workload-pills-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.effort-pill {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.16rem 0.52rem;
+    border-radius: 9999px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    color: var(--text-secondary);
+}
+
+.roadmap-course-card.is-dragging {
+    opacity: 0.72;
+    transform: rotate(1.6deg) scale(1.02);
+    box-shadow: var(--shadow-lg);
+}
+
+.roadmap-semester-col.drag-over {
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px var(--brand-soft);
+}
+
+.approval-pill {
+    font-size: 0.66rem;
+    font-weight: 700;
+    padding: 0.12rem 0.44rem;
+    border-radius: 9999px;
+    text-transform: uppercase;
+}
+
+.approval-pill.status-draft { background: var(--bg-subtle); color: var(--text-muted); border: 1px solid var(--border-hairline); }
+.approval-pill.status-submitted { background: var(--info-soft); color: var(--info); border: 1px solid var(--info-border); }
+.approval-pill.status-approved { background: var(--success-soft); color: var(--success); border: 1px solid var(--success-border); }
+.approval-pill.status-rejected { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-border); }
+
+.advisor-comment-line {
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+    margin-top: 0.18rem;
+}
+
+.btn-submit-draft {
+    background: var(--brand-soft);
+    color: var(--brand);
+    border-color: var(--brand-border);
+}
+
+.graph-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.legend-chip {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.16rem 0.5rem;
+    border-radius: 9999px;
+    border: 1px solid var(--border-hairline);
+}
+
+.legend-chip.chip-critical { background: var(--gold-soft); color: var(--gold); border-color: var(--gold-border); }
+.legend-chip.chip-completed { background: var(--success-soft); color: var(--success); border-color: var(--success-border); }
+.legend-chip.chip-enrolled { background: var(--brand-soft); color: var(--brand); border-color: var(--brand-border); }
+.legend-chip.chip-planned { background: var(--bg-subtle); color: var(--text-secondary); }
+
+.critical-path-banner {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    background: var(--gold-soft);
+    border: 1px solid var(--gold-border);
+    border-radius: 10px;
+    padding: 0.55rem 0.8rem;
+    margin-bottom: 0.85rem;
+}
+
+.curriculum-svg-scroll {
+    overflow: auto;
+    border: 1px solid var(--border-hairline);
+    border-radius: 12px;
+    background: var(--bg-subtle);
+    padding: 0.75rem;
+    max-height: 620px;
+}
+
+.compare-selectors {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.compare-select-group {
+    flex: 1;
+    min-width: 190px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.compare-select-group label {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+}
+
+.compare-vs-badge {
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    font-weight: 800;
+    padding: 0.42rem 0.65rem;
+    border-radius: 8px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    color: var(--text-secondary);
+}
+
+.diff-sides-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+    margin-top: 0.75rem;
+}
+
+@media (max-width: 700px) {
+    .diff-sides-grid { grid-template-columns: 1fr; }
+}
+
+.diff-side-card {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    border-radius: 12px;
+    padding: 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    font-size: 0.82rem;
+}
+
+.diff-metrics-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+}
+
+.diff-recommendation {
+    padding: 0.7rem 0.9rem;
+    border-radius: 10px;
+    background: var(--brand-soft);
+    border: 1px solid var(--brand-border);
+    color: var(--brand);
+    font-size: 0.83rem;
+    font-weight: 600;
+}
+
+.diff-badges-row {
+    margin-top: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+}

@@ -38,7 +38,7 @@ class TailwindUiConsistencyTest {
         for (String page : List.of("login.html", "register.html", "forgot-password.html",
                 "reset-password.html", "registration-success.html",
                 "dashboard.html", "planner.html", "profile.html", "faq.html",
-                "gpa.html", "settings.html", "advisor.html")) {
+                "gpa.html", "settings.html", "advisor.html", "shared-plan.html")) {
             String html = Files.readString(TEMPLATES_DIR.resolve(page));
             assertThat(html).contains("/css/tailwind-utilities.css");
             assertThat(html).contains("/js/tailwind-config.js");

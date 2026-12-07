@@ -1,4 +1,152 @@
-/* Advisor Portal Styles (Academic Linear) */
+/* Advisor Portal Styles — Liquid Glass & Approval Workflow */
+.advisor-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.flash-banner {
+    padding: 0.72rem 1rem;
+    border-radius: 10px;
+    font-size: 0.85rem;
+    font-weight: 550;
+}
+
+.flash-success { background: var(--success-soft); color: var(--success); border: 1px solid var(--success-border); }
+.flash-error { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-border); }
+
+.advisor-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.85rem;
+}
+
+@media (max-width: 720px) {
+    .advisor-kpi-grid { grid-template-columns: 1fr; }
+}
+
+.advisor-kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.kpi-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+}
+
+.kpi-value {
+    font-size: 1.65rem;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.kpi-ok { color: var(--success); }
+.kpi-warn { color: var(--warning); }
+
+.advisor-empty {
+    text-align: center;
+    padding: 1.5rem 1rem;
+    color: var(--text-muted);
+    background: var(--bg-subtle);
+    border: 1px dashed var(--border-strong);
+    border-radius: 12px;
+    font-size: 0.85rem;
+}
+
+.submission-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+}
+
+.submission-card {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    border-radius: 12px;
+    padding: 0.95rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.submission-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.submission-student {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.sub-id {
+    font-size: 0.76rem;
+    color: var(--brand);
+    font-weight: 700;
+}
+
+.sub-major {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+.submission-badges {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.sub-status-pill, .sub-meta-pill {
+    font-size: 0.69rem;
+    font-weight: 700;
+    padding: 0.14rem 0.5rem;
+    border-radius: 9999px;
+}
+
+.sub-meta-pill {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    color: var(--text-secondary);
+}
+
+.sub-status-pill.st-submitted { background: var(--info-soft); color: var(--info); border: 1px solid var(--info-border); }
+.sub-status-pill.st-approved { background: var(--success-soft); color: var(--success); border: 1px solid var(--success-border); }
+.sub-status-pill.st-rejected { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-border); }
+
+.submission-plan-title { font-weight: 700; font-size: 0.9rem; }
+.submission-courses { font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.15rem; }
+.submission-prev-comment { font-size: 0.78rem; color: var(--text-secondary); margin-top: 0.25rem; }
+
+.submission-review-form {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+}
+
+.submission-review-form input {
+    flex: 1;
+    min-width: 240px;
+    padding: 0.45rem 0.7rem;
+    font-size: 0.82rem;
+}
+
+.submission-actions {
+    display: flex;
+    gap: 0.45rem;
+}
+
 .roster-count {
     font-size: 0.74rem;
     font-weight: 700;
@@ -9,22 +157,13 @@
     border-radius: 9999px;
 }
 
-.advisor-table-wrapper {
-    overflow-x: auto;
-}
-
-.advisor-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.85rem;
-}
-
+.advisor-table-wrapper { overflow-x: auto; }
+.advisor-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
 .advisor-table th, .advisor-table td {
     padding: 0.7rem 0.65rem;
     border-bottom: 1px solid var(--border-hairline);
     text-align: left;
 }
-
 .advisor-table th {
     background: var(--bg-subtle);
     color: var(--text-secondary);
@@ -33,10 +172,7 @@
     letter-spacing: 0.04em;
     font-weight: 700;
 }
-
-.advisor-table tbody tr:hover {
-    background: var(--bg-subtle);
-}
+.advisor-table tbody tr:hover { background: var(--bg-subtle); }
 
 .role-badge {
     display: inline-block;

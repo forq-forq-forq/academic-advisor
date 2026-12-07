@@ -13,6 +13,7 @@ import kz.edu.sdu.advisor.service.AcademicContextService;
 import kz.edu.sdu.advisor.service.AiService;
 import kz.edu.sdu.advisor.service.AuthSessionHelper;
 import kz.edu.sdu.advisor.service.CumulativeGpaService;
+import kz.edu.sdu.advisor.service.DocumentIntelligenceService;
 import kz.edu.sdu.advisor.service.RecommendedActionService;
 import kz.edu.sdu.advisor.service.RegistrationAlertService;
 import kz.edu.sdu.advisor.service.SemesterPlanService;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
@@ -49,6 +51,7 @@ public class DashboardController {
     private final SemesterPlanService semesterPlanService;
     private final RegistrationAlertService registrationAlertService;
     private final RecommendedActionService recommendedActionService;
+    private final DocumentIntelligenceService documentIntelligenceService;
     private final ObjectMapper objectMapper;
 
     @GetMapping("/dashboard")
@@ -153,5 +156,38 @@ public class DashboardController {
                 "reply", reply,
                 "recommendations", recommendations
         ));
+    }
+
+    @PostMapping("/api/copilot/analyze-syllabus")
+    @ResponseBody
+    public ResponseEntity<?> analyzeSyllabus(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "courseHint", required = false) String courseHint,
+            HttpSession session) {
+        Student student = authSessionHelper.resolveAuthenticatedStudent(session).orElse(null);
+        if (student == null) {
+            return ResponseEntity.status(401).body(Map.of("error", "Session expired. Please log in again."));
+        }
+        try {
+            return ResponseEntity.ok(documentIntelligenceService.analyzeSyllabus(student, file, courseHint));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/api/copilot/match-job")
+    @ResponseBody
+    public ResponseEntity<?> matchJob(
+            @RequestParam("jobDescription") String jobDescription,
+            HttpSession session) {
+        Student student = authSessionHelper.resolveAuthenticatedStudent(session).orElse(null);
+        if (student == null) {
+            return ResponseEntity.status(401).body(Map.of("error", "Session expired. Please log in again."));
+        }
+        try {
+            return ResponseEntity.ok(documentIntelligenceService.matchJobDescription(student, jobDescription));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
     }
 }

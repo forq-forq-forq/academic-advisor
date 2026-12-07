@@ -112,9 +112,12 @@
                 </div>
             </section>
 
-            <section class="panel gpa-courses-panel" aria-label="Expected Grades Form">
+            <section class="panel gpa-courses-panel stagger-in" aria-label="Expected Grades Form">
                 <div class="courses-panel-header">
-                    <h3>Simulated Course Load</h3>
+                    <div>
+                        <h3>Simulated Course Load</h3>
+                        <span class="gpa-sub-hint">Course risk tiers and estimated weekly study hours help protect your scholarship &amp; standing.</span>
+                    </div>
                     <button type="button" id="btn-run-simulation" class="btn btn-brand btn-sm" onclick="runGpaSimulation()">Recalculate GPA</button>
                 </div>
 
@@ -128,18 +131,29 @@
                         <tr>
                             <th scope="col">Course</th>
                             <th scope="col">Credits</th>
+                            <th scope="col">Risk &amp; Effort</th>
                             <th scope="col">Source</th>
                             <th scope="col">Expected Grade</th>
                             <th scope="col">Points</th>
                         </tr>
                         </thead>
                         <tbody>
-                        <tr th:each="item : ${simulation.items}" th:id="'gpa-row-' + ${item.courseId}">
+                        <tr th:each="item, stat : ${simulation.items}" th:id="'gpa-row-' + ${item.courseId}">
                             <td>
                                 <div class="course-cell-code mono" th:text="${item.code}">CSS215</div>
                                 <div class="course-cell-name" th:text="${item.name}">Introduction to Algorithms</div>
                             </td>
                             <td class="tabular-nums" th:text="${item.credits + ' ECTS'}">5 ECTS</td>
+                            <td>
+                                <div class="risk-cell" th:if="${riskInsights != null and stat.index < #lists.size(riskInsights)}"
+                                     th:with="insight=${riskInsights[stat.index]}">
+                                    <span class="risk-pill"
+                                          th:classappend="'tier-' + ${#strings.toLowerCase(insight.riskTier)}"
+                                          th:title="${insight.advice}"
+                                          th:text="${insight.riskLabel}">Balanced Effort</span>
+                                    <span class="effort-meta tabular-nums" th:text="${'~' + #numbers.formatDecimal(insight.estimatedWeeklyHours, 1, 0) + ' hrs/wk'}">~11 hrs/wk</span>
+                                </div>
+                            </td>
                             <td><span class="source-pill" th:text="${item.source}">CART</span></td>
                             <td>
                                 <select class="gpa-grade-select"
@@ -159,6 +173,48 @@
                         </tr>
                         </tbody>
                     </table>
+                </div>
+            </section>
+
+            <!-- Target GPA Reverse Calculator (US-28) -->
+            <section id="target-gpa-panel" class="panel target-gpa-panel stagger-in" aria-label="Target GPA Calculator">
+                <div class="target-gpa-header">
+                    <div>
+                        <div class="panel-title-group">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+                            <h3>Target GPA Reverse Calculator</h3>
+                        </div>
+                        <p class="gpa-sub-hint">Enter a cumulative GPA goal to compute exact minimum grades required across this semester's courses.</p>
+                    </div>
+                    <div class="target-presets">
+                        <button type="button" class="btn btn-secondary btn-sm target-preset-btn" data-target="3.00">3.00 Scholarship</button>
+                        <button type="button" class="btn btn-secondary btn-sm target-preset-btn" data-target="3.50">3.50 Honors</button>
+                        <button type="button" class="btn btn-secondary btn-sm target-preset-btn" data-target="3.80">3.80 Dean's List</button>
+                    </div>
+                </div>
+
+                <form id="target-gpa-form" class="target-gpa-controls">
+                    <label for="target-gpa-input" class="target-input-label">Target Cumulative GPA:</label>
+                    <input type="number" id="target-gpa-input" class="form-control target-input tabular-nums"
+                           step="0.01" min="0.00" max="4.00" value="3.50" required>
+                    <button type="submit" id="btn-calc-target-gpa" class="btn btn-brand btn-sm">Calculate Minimum Grades</button>
+                </form>
+
+                <div id="target-gpa-result" class="target-gpa-result" th:if="${initialTargetPlan != null}">
+                    <div class="target-summary-bar">
+                        <span id="target-summary-text" th:text="${initialTargetPlan.summaryMessage}">Target GPA calculation ready.</span>
+                        <span id="target-required-badge"
+                              class="target-req-badge tabular-nums"
+                              th:classappend="${initialTargetPlan.achievableThisSemester ? 'req-ok' : 'req-stretch'}"
+                              th:text="${'Req. Sem GPA: ' + #numbers.formatDecimal(initialTargetPlan.requiredSemesterGpa, 1, 2) + ' (' + initialTargetPlan.minimumUniformGrade + ')'}">Req. Sem GPA: 3.33</span>
+                    </div>
+                    <div id="target-course-chips" class="target-course-grid" th:if="${!#lists.isEmpty(initialTargetPlan.coursePlan)}">
+                        <div class="target-course-pill" th:each="cp : ${initialTargetPlan.coursePlan}">
+                            <span class="mono" th:text="${cp.code}">CSS215</span>
+                            <span class="target-course-name" th:text="${cp.name}">Algorithms</span>
+                            <strong class="target-grade-badge tabular-nums" th:text="${cp.recommendedGrade}">B+</strong>
+                        </div>
+                    </div>
                 </div>
             </section>
         </main>
