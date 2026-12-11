@@ -76,7 +76,7 @@
     };
 
     document.addEventListener('DOMContentLoaded', () => {
-        // Liquid Glass cursor spotlight
+        // Subtle ambient light following cursor over cards
         document.addEventListener('pointermove', (e) => {
             const card = e.target.closest && e.target.closest('.bento-card, .panel, .linear-card');
             if (!card) return;

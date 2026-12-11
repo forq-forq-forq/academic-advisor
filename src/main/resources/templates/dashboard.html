@@ -281,7 +281,14 @@
                             <tr th:each="course : ${completedCourses}">
                                 <td th:text="${course.code}"></td>
                                 <td th:text="${course.name}"></td>
-                                <td th:text="${course.letterGrade}"></td>
+                                <td>
+                                    <span class="grade-pill tabular-nums"
+                                          th:classappend="${course.gradeTierClass()}"
+                                          th:title="${course.gradeTooltip()}">
+                                        <span th:text="${course.letterGrade}">A</span>
+                                        <span class="grade-pts" th:if="${course.gradePointsLabel() != null}" th:text="${course.gradePointsLabel()}">4.00</span>
+                                    </span>
+                                </td>
                                 <td th:text="${course.credits != null ? course.credits : 'Not recorded'}"></td>
                                 <td th:text="${course.semesterTaken}"></td>
                             </tr>

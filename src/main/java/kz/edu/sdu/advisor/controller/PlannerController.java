@@ -13,6 +13,7 @@ import kz.edu.sdu.advisor.model.StudentSyllabusInsight;
 import kz.edu.sdu.advisor.model.dto.AvailableCourseDto;
 import kz.edu.sdu.advisor.model.dto.CartDto;
 import kz.edu.sdu.advisor.model.dto.CourseDetailDto;
+import kz.edu.sdu.advisor.model.dto.CustomRoadmapPreviewDto;
 import kz.edu.sdu.advisor.model.dto.EnrolledCourseDto;
 import kz.edu.sdu.advisor.model.dto.LoadedPlanDraftDto;
 import kz.edu.sdu.advisor.model.dto.PlanDraftDto;
@@ -183,6 +184,60 @@ public class PlannerController {
         }
         try {
             return ResponseEntity.ok(roadmapService.applyPacingStrategy(studentId, strategy));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/planner/roadmap/custom-ai/preview")
+    @ResponseBody
+    public ResponseEntity<?> previewCustomAiRoadmap(
+            @RequestBody(required = false) Map<String, Object> body,
+            @RequestParam(value = "title", required = false) String titleParam,
+            @RequestParam(value = "goal", required = false) String goalParam,
+            HttpSession session) {
+        String studentId = resolveStudentId(session);
+        if (studentId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Session expired. Please log in again."));
+        }
+        String title = body != null && body.get("title") != null ? String.valueOf(body.get("title")) : titleParam;
+        String goal = body != null && body.get("goal") != null ? String.valueOf(body.get("goal")) : goalParam;
+        try {
+            CustomRoadmapPreviewDto preview = roadmapService.previewCustomAiStrategy(studentId, title, goal);
+            return ResponseEntity.ok(preview);
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/planner/roadmap/custom-ai/apply")
+    @ResponseBody
+    public ResponseEntity<?> applyCustomAiRoadmap(
+            @RequestBody Map<String, Object> body,
+            HttpSession session) {
+        String studentId = resolveStudentId(session);
+        if (studentId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Session expired. Please log in again."));
+        }
+        String title = body != null && body.get("title") != null ? String.valueOf(body.get("title")) : "Custom AI Strategy";
+        String goal = body != null && body.get("goal") != null ? String.valueOf(body.get("goal")) : "";
+        Map<Long, Integer> placements = new LinkedHashMap<>();
+        if (body != null && body.get("placements") instanceof Map<?, ?> rawPlacements) {
+            for (Map.Entry<?, ?> entry : rawPlacements.entrySet()) {
+                if (entry.getKey() == null || entry.getValue() == null) continue;
+                try {
+                    Long courseId = Long.parseLong(String.valueOf(entry.getKey()).trim());
+                    Integer sem = entry.getValue() instanceof Number n
+                            ? n.intValue()
+                            : Integer.parseInt(String.valueOf(entry.getValue()).trim());
+                    placements.put(courseId, sem);
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+        try {
+            return ResponseEntity.ok(roadmapService.applyCustomAiStrategy(studentId, title, goal, placements));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
         }
@@ -444,7 +499,7 @@ public class PlannerController {
         }
 
         CartDto cart = cartService.getCart(student.getStudentId());
-        List<AvailableCourseDto> allAvailable = buildAvailableCourses(student, cart);
+        List<AvailableCourseDto> allAvailable = buildAvailableCourses(student, cart, true);
         AvailableCourseDto course = allAvailable.stream()
                 .filter(c -> c.id().equals(courseId))
                 .findFirst()
@@ -675,6 +730,10 @@ public class PlannerController {
     }
 
     protected List<AvailableCourseDto> buildAvailableCourses(Student student, CartDto cart) {
+        return buildAvailableCourses(student, cart, false);
+    }
+
+    protected List<AvailableCourseDto> buildAvailableCourses(Student student, CartDto cart, boolean includeNonCurriculum) {
         List<Course> allCourses = courseRepository.findAll(Sort.by(Sort.Direction.ASC, "code"));
 
         Set<Long> inCartCourseIds = cart.items().stream()
@@ -714,7 +773,13 @@ public class PlannerController {
                         .map(Course::getId)
                         .collect(Collectors.toSet());
 
+        boolean filterByCurriculum = !includeNonCurriculum && !curriculumByCourseId.isEmpty();
+
         return allCourses.stream()
+                .filter(c -> !filterByCurriculum
+                        || curriculumByCourseId.containsKey(c.getId())
+                        || enrolledIds.contains(c.getId())
+                        || inCartCourseIds.contains(c.getId()))
                 .map(c -> {
                     List<Course> prereqs = prereqMap.getOrDefault(c.getId(), List.of());
                     List<Course> missing = prereqs.stream()
@@ -821,6 +886,52 @@ public class PlannerController {
             log.error("Error adding course {} to cart", courseId, ex);
             return ResponseEntity.internalServerError().body(Map.of("error", "Failed to add course to cart."));
         }
+    }
+
+    @PostMapping("/planner/cart/add-batch")
+    @ResponseBody
+    public ResponseEntity<?> addCoursesBatchToCart(
+            @RequestBody Map<String, Object> body,
+            HttpSession session) {
+        String studentId = resolveStudentId(session);
+        if (studentId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Session expired. Please log in again."));
+        }
+        List<Long> courseIds = new ArrayList<>();
+        if (body != null && body.get("courseIds") instanceof List<?> rawList) {
+            for (Object item : rawList) {
+                if (item == null) continue;
+                try {
+                    courseIds.add(item instanceof Number n ? n.longValue() : Long.parseLong(String.valueOf(item).trim()));
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+        if (courseIds.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "No valid course IDs provided."));
+        }
+
+        List<String> addedCodes = new ArrayList<>();
+        List<String> skipped = new ArrayList<>();
+        for (Long id : courseIds) {
+            Course course = courseRepository.findById(id).orElse(null);
+            if (course == null) {
+                skipped.add("ID " + id + ": not found");
+                continue;
+            }
+            try {
+                cartService.addCourse(studentId, id);
+                addedCodes.add(course.getCode());
+            } catch (IllegalArgumentException ex) {
+                skipped.add(course.getCode() + ": " + ex.getMessage());
+            }
+        }
+        CartDto updatedCart = cartService.getCart(studentId);
+        return ResponseEntity.ok(Map.of(
+                "addedCodes", addedCodes,
+                "skipped", skipped,
+                "cart", updatedCart
+        ));
     }
 
     @RequestMapping(value = "/planner/cart/remove", method = {RequestMethod.DELETE, RequestMethod.POST})

@@ -1,5 +1,6 @@
 package kz.edu.sdu.advisor.service;
 
+import kz.edu.sdu.advisor.model.dto.CustomRoadmapPreviewDto;
 import kz.edu.sdu.advisor.model.dto.RoadmapBoardDto;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -55,5 +56,42 @@ class RoadmapServiceAiPacingTest {
                 .noneMatch(c -> "CSS486".equals(c.code()));
         assertThat(balanced.semesters().get(5).courses())
                 .noneMatch(c -> "INF381".equals(c.code()));
+    }
+
+    @Test
+    @DisplayName("Custom AI roadmap preview and apply validate seasons/prerequisites and persist CUSTOM_AI strategy")
+    void previewAndApplyCustomAiStrategy_enforcesZeroConflictsAndPersistsCustomStrategy() {
+        when(aiService.sendPrompt(anyString())).thenReturn("""
+                {
+                  "placements": {
+                    "CSS486": 5,
+                    "INF202": 4
+                  },
+                  "rationale": "Custom schedule freeing Semester 6 for part-time backend work."
+                }
+                """);
+
+        CustomRoadmapPreviewDto preview = roadmapService.previewCustomAiStrategy(
+                "240103000",
+                "Light Sem 6 Plan",
+                "Keep Sem 6 <= 20 ECTS for part-time internship"
+        );
+
+        assertThat(preview.seasonConflictCount()).isZero();
+        assertThat(preview.prerequisiteConflictCount()).isZero();
+        assertThat(preview.semesters()).hasSize(8);
+        assertThat(preview.placementsByCourseId()).isNotEmpty();
+
+        RoadmapBoardDto applied = roadmapService.applyCustomAiStrategy(
+                "240103000",
+                preview.title(),
+                preview.goal(),
+                preview.placementsByCourseId()
+        );
+
+        assertThat(applied.activePacingStrategy()).isEqualTo("CUSTOM_AI");
+        assertThat(applied.seasonConflictCount()).isZero();
+        assertThat(applied.prerequisiteConflictCount()).isZero();
+        assertThat(applied.pacingSummary()).contains("Custom AI Strategy (Light Sem 6 Plan)");
     }
 }

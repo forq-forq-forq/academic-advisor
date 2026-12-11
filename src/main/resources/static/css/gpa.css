@@ -116,7 +116,7 @@
 
 .kpi-value {
     font-size: 1.95rem;
-    font-weight: 800;
+    font-weight: 700;
     letter-spacing: -0.03em;
     color: var(--text-primary);
     line-height: 1.1;
@@ -438,7 +438,7 @@
     gap: 0.5rem;
     padding: 0.55rem 0.75rem;
     border-radius: 10px;
-    background: var(--glass-bg);
+    background: var(--bg-surface);
     border: 1px solid var(--border-hairline);
     font-size: 0.78rem;
 }

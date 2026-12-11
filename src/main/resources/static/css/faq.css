@@ -153,11 +153,10 @@
     font-weight: 600;
     font-family: inherit;
     cursor: pointer;
-    box-shadow: 0 2px 8px rgba(99, 102, 241, 0.25);
-    transition: transform 140ms var(--ease-spring), opacity 150ms ease;
+    box-shadow: var(--shadow-xs);
+    transition: background 150ms ease;
 }
 
 .btn-ask-ai-faq:hover {
-    transform: translateY(-1px);
     background: var(--ai-gradient-hover);
 }

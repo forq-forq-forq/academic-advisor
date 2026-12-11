@@ -67,7 +67,7 @@
         }
 
         cumCoords.forEach((pt) => {
-            const fillColor = pt.p.projected ? '#6366F1' : 'var(--brand)';
+            const fillColor = pt.p.projected ? 'var(--ai-text)' : 'var(--brand)';
             const label = pt.p.semester || '';
             const shortLabel = pt.p.projected
                 ? 'Projected'
@@ -88,7 +88,7 @@
         const hasProjected = points.some(p => p.projected);
         const legend = `<div class="chart-legend">
             <span class="legend-item"><span class="legend-dot" style="background: var(--brand);"></span>Actual Cumulative</span>
-            ${hasProjected ? '<span class="legend-item"><span class="legend-dot" style="background: #6366F1;"></span>Projected (Simulator)</span>' : ''}
+            ${hasProjected ? '<span class="legend-item"><span class="legend-dot" style="background: var(--ai-text);"></span>Projected (Simulator)</span>' : ''}
             <span class="legend-item"><span class="legend-dash" style="border-color: var(--gold);"></span>3.00 Scholarship min</span>
             <span class="legend-item"><span class="legend-dash" style="border-color: var(--danger);"></span>2.00 Probation limit</span>
         </div>`;

@@ -198,7 +198,14 @@
                             class="transcript-row">
                             <td><strong class="mono code-cell" th:text="${course.code}">CS101</strong></td>
                             <td th:text="${course.name}">Introduction to Programming</td>
-                            <td><span class="grade-pill tabular-nums" th:text="${course.letterGrade}">A</span></td>
+                            <td>
+                                <span class="grade-pill tabular-nums"
+                                      th:classappend="${course.gradeTierClass()}"
+                                      th:title="${course.gradeTooltip()}">
+                                    <span th:text="${course.letterGrade}">A</span>
+                                    <span class="grade-pts" th:if="${course.gradePointsLabel() != null}" th:text="${course.gradePointsLabel()}">4.00</span>
+                                </span>
+                            </td>
                             <td class="tabular-nums" th:text="${course.credits != null ? course.credits : 'Not recorded'}">5</td>
                             <td th:text="${course.semesterTaken}">Fall 2024</td>
                             <td>

@@ -659,4 +659,77 @@ class PlannerControllerTest {
                 .andExpect(jsonPath("$.semesters[3].courses[?(@.code=='CSS217')]", hasSize(1)))
                 .andExpect(jsonPath("$.activePacingStrategy", is("BALANCED")));
     }
+
+    @Test
+    @DisplayName("GET /planner/catalog excludes non-handbook imported courses while preserving course detail inspection")
+    void plannerCatalog_excludesNonHandbookCoursesAndPreservesDetails() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("authenticatedStudentId", VALID_STUDENT_ID);
+
+        Course nonHandbook = new Course();
+        nonHandbook.setCode("EXT901");
+        nonHandbook.setName("Imported Non-Handbook Elective");
+        nonHandbook.setCredits(5);
+        nonHandbook.setDifficulty(3);
+        nonHandbook.setSeason("BOTH");
+        nonHandbook.setDescription("Imported from official SDU academic transcript.");
+        nonHandbook = courseRepository.saveAndFlush(nonHandbook);
+
+        mockMvc.perform(get("/planner/catalog").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].code", not(hasItem("EXT901"))));
+
+        mockMvc.perform(get("/planner/courses/" + nonHandbook.getId()).session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code", is("EXT901")));
+    }
+
+    @Test
+    @DisplayName("Copilot interactive endpoints support custom AI roadmap preview/apply, batch cart add, and verified GPA simulation")
+    void copilotInteractiveEndpoints_workEndToEnd() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("authenticatedStudentId", VALID_STUDENT_ID);
+
+        Course css215 = courseRepository.findByCode("CSS215").orElseThrow();
+        Course inf202 = courseRepository.findByCode("INF202").orElseThrow();
+
+        // Batch add to cart (INF202 eligible, CSS215 may succeed if prereqs met)
+        mockMvc.perform(post("/planner/cart/add-batch")
+                        .session(session)
+                        .contentType("application/json")
+                        .content("{\"courseIds\":[" + inf202.getId() + "," + css215.getId() + "]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.addedCodes", hasItem("INF202")));
+
+        // Custom AI Roadmap preview & apply
+        String previewJson = mockMvc.perform(post("/planner/roadmap/custom-ai/preview")
+                        .session(session)
+                        .contentType("application/json")
+                        .content("{\"title\":\"Light Sem 6\",\"goal\":\"Keep Sem 6 <= 20 ECTS for internship\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title", is("Light Sem 6")))
+                .andExpect(jsonPath("$.seasonConflictCount", is(0)))
+                .andExpect(jsonPath("$.prerequisiteConflictCount", is(0)))
+                .andExpect(jsonPath("$.semesters", hasSize(8)))
+                .andReturn().getResponse().getContentAsString();
+
+        mockMvc.perform(post("/planner/roadmap/custom-ai/apply")
+                        .session(session)
+                        .contentType("application/json")
+                        .content(previewJson.replace("\"placementsByCourseId\":", "\"placements\":")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activePacingStrategy", is("CUSTOM_AI")))
+                .andExpect(jsonPath("$.seasonConflictCount", is(0)))
+                .andExpect(jsonPath("$.prerequisiteConflictCount", is(0)));
+
+        // Verified GPA simulation from Copilot
+        mockMvc.perform(post("/api/copilot/simulate-gpa")
+                        .session(session)
+                        .contentType("application/json")
+                        .content("{\"grades\":{\"INF202\":\"A\",\"CSS215\":\"B+\"}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.projectedGpa").isNumber())
+                .andExpect(jsonPath("$.scholarshipSafe").isBoolean())
+                .andExpect(jsonPath("$.simulatedCourses", hasSize(2)));
+    }
 }

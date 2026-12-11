@@ -13,6 +13,19 @@ public record RoadmapBoardDto(
         int seasonConflictCount,
         int overloadedSemesterCount,
         String activePacingStrategy,
-        String pacingSummary
+        String pacingSummary,
+        List<CurriculumGapCourseDto> curriculumDifferences
 ) {
+    public RoadmapBoardDto(
+            List<RoadmapSemesterDto> semesters,
+            int totalCredits,
+            int totalCourses,
+            int prerequisiteConflictCount,
+            int seasonConflictCount,
+            int overloadedSemesterCount,
+            String activePacingStrategy,
+            String pacingSummary) {
+        this(semesters, totalCredits, totalCourses, prerequisiteConflictCount,
+                seasonConflictCount, overloadedSemesterCount, activePacingStrategy, pacingSummary, List.of());
+    }
 }

@@ -52,7 +52,8 @@ class CompletedCourseHistoryTest {
                 .andExpect(content().string(containsString("Fall 2024 &lt;script&gt;")))
                 .andReturn().getResponse().getContentAsString();
         String table = completedTable(html);
-        assertTrue(table.matches("(?s).*<td>CSS105</td>\\s*<td>Fundamentals of Programming</td>\\s*<td>A-</td>\\s*<td>5</td>.*"));
+        assertTrue(table.matches("(?s).*<td>CSS105</td>\\s*<td>Fundamentals of Programming</td>\\s*<td>\\s*<span[^>]*class=\"grade-pill tabular-nums grade-tier-a\"[^>]*title=\"[^\"]*3\\.67 GPA points\"[^>]*>\\s*<span>A-</span>\\s*<span class=\"grade-pts\">3\\.67</span>\\s*</span>\\s*</td>\\s*<td>5</td>.*"),
+                () -> "Unexpected table HTML:\n" + table);
         assertFalse(table.contains("<script>"));
         assertFalse(table.contains("CSS215"));
         assertTrue(table.indexOf("CSS105") < table.indexOf("INF106"));
@@ -72,7 +73,10 @@ class CompletedCourseHistoryTest {
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("completedCourses", hasSize(1)))
                 .andReturn().getResponse().getContentAsString();
-        assertEquals(2, completedTable(html).split("<td>Not recorded</td>", -1).length - 1);
+        String table = completedTable(html);
+        assertEquals(2, table.split(">Not recorded<", -1).length - 1);
+        assertTrue(table.contains("grade-tier-neutral"));
+        assertFalse(table.contains("grade-pts"));
     }
 
     @Test
@@ -146,7 +150,82 @@ class CompletedCourseHistoryTest {
                 "   ", "", id);
         String html = mvc.perform(get("/dashboard").session(session("240103000")))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertEquals(16, completedTable(html).split("<td>Not recorded</td>", -1).length - 1);
+        String table = completedTable(html);
+        assertEquals(16, table.split(">Not recorded<", -1).length - 1);
+        assertEquals(8, table.split("grade-tier-neutral", -1).length - 1);
+        assertEquals(8, table.split("<td>Not recorded</td>", -1).length - 1);
+    }
+
+    @Test
+    void gradeBadgeTiersAndLabelsMatchSduScale() {
+        CompletedCourseDto a = new CompletedCourseDto("CSS105", "Programming", 5, "A", "Fall 2024");
+        assertEquals("grade-tier-a", a.gradeTierClass());
+        assertEquals("4.00", a.gradePointsLabel());
+        assertEquals("Excellent — 4.00 GPA points", a.gradeTooltip());
+
+        CompletedCourseDto aMinus = new CompletedCourseDto("CSS105", "Programming", 5, " a- ", "Fall 2024");
+        assertEquals("grade-tier-a", aMinus.gradeTierClass());
+        assertEquals("3.67", aMinus.gradePointsLabel());
+        assertEquals("Excellent — 3.67 GPA points", aMinus.gradeTooltip());
+
+        CompletedCourseDto bPlus = new CompletedCourseDto("MAT137", "Math", 5, "B+", "Fall 2024");
+        assertEquals("grade-tier-b", bPlus.gradeTierClass());
+        assertEquals("3.33", bPlus.gradePointsLabel());
+
+        CompletedCourseDto b = new CompletedCourseDto("INF106", "ICT", 5, "B", "Fall 2024");
+        assertEquals("grade-tier-b", b.gradeTierClass());
+        assertEquals("3.00", b.gradePointsLabel());
+
+        CompletedCourseDto bMinus = new CompletedCourseDto("INF106", "ICT", 5, "B-", "Fall 2024");
+        assertEquals("grade-tier-b", bMinus.gradeTierClass());
+        assertEquals("2.67", bMinus.gradePointsLabel());
+
+        CompletedCourseDto cPlus = new CompletedCourseDto("MAT151", "Algebra", 5, "C+", "Spring 2025");
+        assertEquals("grade-tier-c", cPlus.gradeTierClass());
+        assertEquals("2.33", cPlus.gradePointsLabel());
+
+        CompletedCourseDto d = new CompletedCourseDto("MAT151", "Algebra", 5, "D", "Spring 2025");
+        assertEquals("grade-tier-c", d.gradeTierClass());
+        assertEquals("1.00", d.gradePointsLabel());
+
+        CompletedCourseDto f = new CompletedCourseDto("CSS215", "Algorithms", 5, "F", "Fall 2025");
+        assertEquals("grade-tier-f", f.gradeTierClass());
+        assertEquals("0.00", f.gradePointsLabel());
+        assertEquals("Fail — 0.00 GPA points (retake eligible)", f.gradeTooltip());
+
+        CompletedCourseDto fx = new CompletedCourseDto("CSS215", "Algorithms", 5, "FX", "Fall 2025");
+        assertEquals("grade-tier-f", fx.gradeTierClass());
+        assertEquals("0.00", fx.gradePointsLabel());
+
+        CompletedCourseDto aw = new CompletedCourseDto("CSS215", "Algorithms", 5, "AW", "Fall 2025");
+        assertEquals("grade-tier-f", aw.gradeTierClass());
+        assertEquals("0.00", aw.gradePointsLabel());
+
+        CompletedCourseDto np = new CompletedCourseDto("MDE160", "Community", 0, "NP", "Fall 2024");
+        assertEquals("grade-tier-f", np.gradeTierClass());
+        assertEquals("No Pass", np.gradePointsLabel());
+
+        CompletedCourseDto pass = new CompletedCourseDto("MDE003", "Turkish", 6, "P", "Fall 2024");
+        assertEquals("grade-tier-neutral", pass.gradeTierClass());
+        assertEquals("Pass", pass.gradePointsLabel());
+
+        CompletedCourseDto ip = new CompletedCourseDto("INF202", "DBMS", 5, "IP", "Spring 2026");
+        assertEquals("grade-tier-neutral", ip.gradeTierClass());
+        assertEquals("In Prog", ip.gradePointsLabel());
+
+        CompletedCourseDto w = new CompletedCourseDto("INF202", "DBMS", 5, "W", "Spring 2026");
+        assertEquals("grade-tier-neutral", w.gradeTierClass());
+        assertEquals("Withdrawn", w.gradePointsLabel());
+
+        CompletedCourseDto notRecorded = new CompletedCourseDto("CSS105", "Programming", 5, "Not recorded", "Fall 2024");
+        assertEquals("grade-tier-neutral", notRecorded.gradeTierClass());
+        assertNull(notRecorded.gradePointsLabel());
+        assertEquals("Grade not recorded", notRecorded.gradeTooltip());
+
+        CompletedCourseDto nullGrade = new CompletedCourseDto("CSS105", "Programming", 5, null, "Fall 2024");
+        assertEquals("grade-tier-neutral", nullGrade.gradeTierClass());
+        assertNull(nullGrade.gradePointsLabel());
+        assertEquals("Grade not recorded", nullGrade.gradeTooltip());
     }
 
     @Test

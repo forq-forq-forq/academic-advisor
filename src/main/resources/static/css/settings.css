@@ -178,9 +178,9 @@
 }
 
 .preset-chip:hover, .preset-chip.active {
-    background: var(--brand);
-    color: var(--brand-contrast);
-    border-color: var(--brand);
+    background: var(--brand-soft);
+    color: var(--brand);
+    border-color: var(--brand-border);
 }
 
 .identity-grid {

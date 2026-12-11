@@ -9,8 +9,10 @@ import kz.edu.sdu.advisor.model.CurriculumCourse;
 import kz.edu.sdu.advisor.model.Prerequisite;
 import kz.edu.sdu.advisor.model.RoadmapItem;
 import kz.edu.sdu.advisor.model.Student;
+import kz.edu.sdu.advisor.model.dto.CurriculumGapCourseDto;
 import kz.edu.sdu.advisor.model.dto.CurriculumGraphDto;
 import kz.edu.sdu.advisor.model.dto.CurriculumGraphNodeDto;
+import kz.edu.sdu.advisor.model.dto.CustomRoadmapPreviewDto;
 import kz.edu.sdu.advisor.model.dto.PrerequisiteGraphEdgeDto;
 import kz.edu.sdu.advisor.model.dto.RoadmapBoardDto;
 import kz.edu.sdu.advisor.model.dto.RoadmapCourseCardDto;
@@ -38,6 +40,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -49,6 +53,7 @@ import java.util.stream.Collectors;
 public class RoadmapService {
 
     public static final int TOTAL_SEMESTERS = 8;
+    public static final int TARGET_DEGREE_CREDITS = 240;
     public static final int MAX_RECOMMENDED_CREDITS = 30;
     public static final int FAST_TRACK_MAX_CREDITS = 40;
     public static final String DEFAULT_PACING_STRATEGY = "BALANCED";
@@ -73,9 +78,14 @@ public class RoadmapService {
             items = initializeDefaultRoadmap(student);
         }
         String activeStrategy = resolvePacingStrategy(student);
-        String summary = "FAST_TRACK".equals(activeStrategy)
-                ? "Fast-track applied: core and eligible courses front-loaded into earlier semesters to free up Year 4 (Semesters 7–8) for an internship."
-                : "Balanced 4-year distribution aligned with your curriculum.";
+        String summary;
+        if ("FAST_TRACK".equals(activeStrategy)) {
+            summary = "Fast-track applied: core and eligible courses front-loaded into earlier semesters to free up Year 4 (Semesters 7–8) for an internship.";
+        } else if ("CUSTOM_AI".equals(activeStrategy)) {
+            summary = "Custom AI strategy active: personalized semester distribution validated for zero season or prerequisite conflicts.";
+        } else {
+            summary = "Balanced 4-year distribution aligned with your curriculum.";
+        }
         return buildBoard(student, items, activeStrategy, summary);
     }
 
@@ -279,6 +289,238 @@ public class RoadmapService {
         return buildBoard(student, updatedItems, normalized, summary);
     }
 
+    @Transactional(readOnly = true)
+    public CustomRoadmapPreviewDto previewCustomAiStrategy(String studentId, String title, String goal) {
+        if (!StringUtils.hasText(goal)) {
+            throw new IllegalArgumentException("Please describe your roadmap goal or constraints.");
+        }
+        String safeTitle = StringUtils.hasText(title) ? title.trim() : "Custom AI Roadmap";
+        String safeGoal = goal.trim();
+
+        Student student = studentRepository.findByStudentId(studentId)
+                .orElseThrow(() -> new IllegalArgumentException("Student not found: " + studentId));
+
+        List<RoadmapItem> currentItems = roadmapItemRepository.findByStudent_StudentIdOrderBySemesterAscCourse_CodeAsc(studentId);
+        if (currentItems.isEmpty()) {
+            currentItems = initializeDefaultRoadmap(student);
+        }
+
+        int currentSem = clampSemester(student.getCurrentSemester() != null ? student.getCurrentSemester() : 1);
+        int futureStart = Math.min(TOTAL_SEMESTERS, currentSem + 1);
+
+        Set<Long> completedIds = resolveCompletedCourseIds(student);
+        Set<String> completedCodes = resolveCompletedCourseCodes(student);
+        Set<Long> enrolledIds = resolveEnrolledCourseIds(student);
+
+        Map<Long, CurriculumCourse> curriculumByCourseId = loadCurriculumByCourseId(student);
+        Map<Long, List<Course>> prereqMap = loadPrerequisiteMap();
+
+        Map<Long, Integer> originalSemByCourseId = new HashMap<>();
+        Map<Long, Integer> fixedSemesterByCourseId = new HashMap<>();
+        Map<Integer, Integer> fixedSemCredits = new HashMap<>();
+        for (int s = 1; s <= TOTAL_SEMESTERS; s++) {
+            fixedSemCredits.put(s, 0);
+        }
+
+        List<RoadmapItem> movableItems = new ArrayList<>();
+        for (RoadmapItem item : currentItems) {
+            Course c = item.getCourse();
+            if (c == null || c.getId() == null) continue;
+            int sem = clampSemester(item.getSemester());
+            originalSemByCourseId.put(c.getId(), sem);
+            boolean isLocked = completedIds.contains(c.getId())
+                    || enrolledIds.contains(c.getId())
+                    || (sem <= currentSem && isSeasonCompatible(c, sem));
+            if (isLocked) {
+                fixedSemesterByCourseId.put(c.getId(), sem);
+                fixedSemCredits.merge(sem, c.getCredits() != null ? c.getCredits() : 0, Integer::sum);
+            } else {
+                movableItems.add(item);
+            }
+        }
+
+        List<RoadmapItem> orderedMovables = topologicalSortItems(movableItems, prereqMap, curriculumByCourseId);
+        Map<Long, Integer> latestValidSemesters = computeLatestValidSemesters(
+                orderedMovables, prereqMap, completedIds, completedCodes);
+
+        GeminiPacingPlan aiPlan = orderedMovables.isEmpty()
+                ? null
+                : requestCustomGeminiPacingPlan(student, safeGoal, currentSem, futureStart,
+                        fixedSemesterByCourseId, orderedMovables, prereqMap, curriculumByCourseId);
+
+        Map<String, Integer> goalFallbackSuggestions = buildCustomGoalFallbackPlacements(
+                safeGoal, futureStart, orderedMovables, curriculumByCourseId, prereqMap,
+                latestValidSemesters, completedIds, completedCodes, fixedSemesterByCourseId, fixedSemCredits);
+
+        Map<String, Integer> aiSuggestions = (aiPlan != null && !aiPlan.placements().isEmpty())
+                ? aiPlan.placements()
+                : goalFallbackSuggestions;
+
+        Map<Long, Integer> chosenByCourseId = computeDeterministicPlacements(
+                "CUSTOM_AI",
+                futureStart,
+                fixedSemesterByCourseId,
+                fixedSemCredits,
+                orderedMovables,
+                prereqMap,
+                curriculumByCourseId,
+                latestValidSemesters,
+                completedIds,
+                completedCodes,
+                aiSuggestions
+        );
+
+        Map<Integer, List<RoadmapItem>> previewBySem = new HashMap<>();
+        for (int s = 1; s <= TOTAL_SEMESTERS; s++) {
+            previewBySem.put(s, new ArrayList<>());
+        }
+        Map<Long, Integer> allPlacements = new LinkedHashMap<>();
+        int movedCount = 0;
+
+        for (RoadmapItem item : currentItems) {
+            Course c = item.getCourse();
+            if (c == null || c.getId() == null) continue;
+            int newSem = chosenByCourseId.containsKey(c.getId())
+                    ? chosenByCourseId.get(c.getId())
+                    : clampSemester(item.getSemester());
+            allPlacements.put(c.getId(), newSem);
+            previewBySem.get(newSem).add(new RoadmapItem(student, c, newSem));
+            Integer prevSem = originalSemByCourseId.get(c.getId());
+            if (prevSem != null && prevSem != newSem) {
+                movedCount++;
+            }
+        }
+
+        List<RoadmapItem> previewItems = new ArrayList<>();
+        previewBySem.values().forEach(previewItems::addAll);
+        RoadmapBoardDto board = buildBoard(student, previewItems, "CUSTOM_AI", safeGoal);
+
+        List<CustomRoadmapPreviewDto.SemesterPreview> semesterPreviews = new ArrayList<>();
+        for (RoadmapSemesterDto semDto : board.semesters()) {
+            List<String> codes = new ArrayList<>();
+            List<String> movedIn = new ArrayList<>();
+            for (RoadmapCourseCardDto card : semDto.courses()) {
+                codes.add(card.code());
+                Integer prevSem = originalSemByCourseId.get(card.courseId());
+                if (prevSem != null && prevSem != semDto.semester()) {
+                    movedIn.add(card.code());
+                }
+            }
+            semesterPreviews.add(new CustomRoadmapPreviewDto.SemesterPreview(
+                    semDto.semester(),
+                    semDto.season(),
+                    semDto.totalCredits(),
+                    codes,
+                    movedIn
+            ));
+        }
+
+        String rationale = (aiPlan != null && StringUtils.hasText(aiPlan.rationale()))
+                ? aiPlan.rationale()
+                : "Generated a season-valid, prerequisite-safe custom plan tailored to: " + safeGoal;
+
+        return new CustomRoadmapPreviewDto(
+                safeTitle,
+                safeGoal,
+                rationale,
+                movedCount,
+                board.totalCredits(),
+                board.seasonConflictCount(),
+                board.prerequisiteConflictCount(),
+                semesterPreviews,
+                allPlacements
+        );
+    }
+
+    @Transactional
+    public RoadmapBoardDto applyCustomAiStrategy(
+            String studentId,
+            String title,
+            String goal,
+            Map<Long, Integer> requestedPlacements) {
+        String safeTitle = StringUtils.hasText(title) ? title.trim() : "Custom AI Strategy";
+        String safeGoal = StringUtils.hasText(goal) ? goal.trim() : "Personalized AI roadmap plan";
+
+        Student student = studentRepository.findByStudentId(studentId)
+                .orElseThrow(() -> new IllegalArgumentException("Student not found: " + studentId));
+
+        List<RoadmapItem> currentItems = roadmapItemRepository.findByStudent_StudentIdOrderBySemesterAscCourse_CodeAsc(studentId);
+        if (currentItems.isEmpty()) {
+            currentItems = initializeDefaultRoadmap(student);
+        }
+
+        int currentSem = clampSemester(student.getCurrentSemester() != null ? student.getCurrentSemester() : 1);
+        int futureStart = Math.min(TOTAL_SEMESTERS, currentSem + 1);
+
+        Set<Long> completedIds = resolveCompletedCourseIds(student);
+        Set<String> completedCodes = resolveCompletedCourseCodes(student);
+        Set<Long> enrolledIds = resolveEnrolledCourseIds(student);
+        Map<Long, CurriculumCourse> curriculumByCourseId = loadCurriculumByCourseId(student);
+        Map<Long, List<Course>> prereqMap = loadPrerequisiteMap();
+
+        Map<Long, Integer> fixedSemesterByCourseId = new HashMap<>();
+        Map<Integer, Integer> fixedSemCredits = new HashMap<>();
+        for (int s = 1; s <= TOTAL_SEMESTERS; s++) {
+            fixedSemCredits.put(s, 0);
+        }
+
+        Map<String, Integer> requestedByCode = new HashMap<>();
+        List<RoadmapItem> movableItems = new ArrayList<>();
+        for (RoadmapItem item : currentItems) {
+            Course c = item.getCourse();
+            if (c == null || c.getId() == null) continue;
+            int sem = clampSemester(item.getSemester());
+            boolean isLocked = completedIds.contains(c.getId())
+                    || enrolledIds.contains(c.getId())
+                    || (sem <= currentSem && isSeasonCompatible(c, sem));
+            if (isLocked) {
+                fixedSemesterByCourseId.put(c.getId(), sem);
+                fixedSemCredits.merge(sem, c.getCredits() != null ? c.getCredits() : 0, Integer::sum);
+            } else {
+                movableItems.add(item);
+                if (requestedPlacements != null && requestedPlacements.containsKey(c.getId()) && c.getCode() != null) {
+                    requestedByCode.put(c.getCode().toUpperCase(Locale.ROOT), requestedPlacements.get(c.getId()));
+                }
+            }
+        }
+
+        List<RoadmapItem> orderedMovables = topologicalSortItems(movableItems, prereqMap, curriculumByCourseId);
+        Map<Long, Integer> latestValidSemesters = computeLatestValidSemesters(
+                orderedMovables, prereqMap, completedIds, completedCodes);
+
+        Map<Long, Integer> chosenByCourseId = computeDeterministicPlacements(
+                "CUSTOM_AI",
+                futureStart,
+                fixedSemesterByCourseId,
+                fixedSemCredits,
+                orderedMovables,
+                prereqMap,
+                curriculumByCourseId,
+                latestValidSemesters,
+                completedIds,
+                completedCodes,
+                requestedByCode
+        );
+
+        for (RoadmapItem item : orderedMovables) {
+            Course c = item.getCourse();
+            if (c != null && c.getId() != null) {
+                Integer chosenSem = chosenByCourseId.get(c.getId());
+                if (chosenSem != null) {
+                    item.setSemester(chosenSem);
+                }
+            }
+        }
+
+        roadmapItemRepository.saveAllAndFlush(currentItems);
+        student.setPacingStrategy("CUSTOM_AI");
+        studentRepository.save(student);
+
+        List<RoadmapItem> updatedItems = roadmapItemRepository.findByStudent_StudentIdOrderBySemesterAscCourse_CodeAsc(studentId);
+        return buildBoard(student, updatedItems, "CUSTOM_AI",
+                "Custom AI Strategy (" + safeTitle + "): " + safeGoal);
+    }
+
     private Map<Long, Integer> computeDeterministicPlacements(
             String strategy,
             int futureStart,
@@ -368,6 +610,11 @@ public class RoadmapService {
                     return false;
                 }
             }
+            int hardCap = FAST_TRACK_MAX_CREDITS;
+            if (loadAfter > hardCap) {
+                return candidates.stream().noneMatch(s -> semCredits.getOrDefault(s, 0) + credits <= hardCap);
+            }
+        } else if ("CUSTOM_AI".equals(strategy)) {
             int hardCap = FAST_TRACK_MAX_CREDITS;
             if (loadAfter > hardCap) {
                 return candidates.stream().noneMatch(s -> semCredits.getOrDefault(s, 0) + credits <= hardCap);
@@ -484,6 +731,159 @@ public class RoadmapService {
         }
     }
 
+    private GeminiPacingPlan requestCustomGeminiPacingPlan(
+            Student student,
+            String customGoal,
+            int currentSem,
+            int futureStart,
+            Map<Long, Integer> fixedSemesterByCourseId,
+            List<RoadmapItem> orderedMovables,
+            Map<Long, List<Course>> prereqMap,
+            Map<Long, CurriculumCourse> curriculumByCourseId) {
+        try {
+            StringBuilder sb = new StringBuilder();
+            sb.append("You are an SDU University academic advisor creating a personalized 8-semester degree roadmap strategy.\n");
+            sb.append("Always respond strictly in valid JSON (no markdown code fences) with this exact schema:\n");
+            sb.append("{\"placements\":{\"COURSE_CODE\":semesterInteger},\"rationale\":\"1-2 concise English sentences summarizing how the custom roadmap meets the student's goal with zero conflicts.\"}\n\n");
+            sb.append("STUDENT'S CUSTOM GOAL & CONSTRAINTS:\n").append(customGoal).append("\n\n");
+            sb.append("HARD CONSTRAINTS (NEVER VIOLATE):\n");
+            sb.append("1. Remaining semesters allowed for movable courses: ").append(futureStart).append(" to ").append(TOTAL_SEMESTERS).append(".\n");
+            sb.append("   Season mapping: Odd semesters (1,3,5,7) = FALL; Even semesters (2,4,6,8) = SPRING.\n");
+            sb.append("2. Season lock: course season=FALL MUST ONLY be in ODD semesters (1,3,5,7); season=SPRING MUST ONLY be in EVEN semesters (2,4,6,8); season=BOTH fits any semester.\n");
+            sb.append("3. Prerequisites: Every prerequisite course must be in a strictly earlier semester (prereqSem < courseSem).\n");
+            sb.append("4. Keep semester totals realistic (ideally ≤ 30 ECTS, hard cap 40 ECTS) and final capstones (CSS479, INF420) in Semester 8.\n");
+            sb.append("\nSTUDENT PROFILE:\n");
+            sb.append("- Major: ").append(student.getMajor() != null ? student.getMajor().getName() : "Information Systems").append("\n");
+            sb.append("- Career Goal: ").append(StringUtils.hasText(student.getCareerGoal()) ? student.getCareerGoal() : "Software Engineering").append("\n");
+            sb.append("- Current Semester: ").append(currentSem).append("\n\n");
+
+            sb.append("MOVABLE COURSES TO PLACE (code | name | credits | season | difficulty/5 | type | currentSem | prereqs):\n");
+            for (RoadmapItem item : orderedMovables) {
+                Course c = item.getCourse();
+                if (c == null || c.getId() == null) continue;
+                CurriculumCourse cc = curriculumByCourseId.get(c.getId());
+                String type = cc != null && cc.getCourseType() != null ? cc.getCourseType() : "ELECTIVE";
+                String season = StringUtils.hasText(c.getSeason()) ? c.getSeason().toUpperCase(Locale.ROOT) : "BOTH";
+                String prereqs = prereqMap.getOrDefault(c.getId(), List.of()).stream()
+                        .map(Course::getCode)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.joining(","));
+                if (prereqs.isEmpty()) prereqs = "none";
+                sb.append("- ").append(c.getCode())
+                        .append(" | ").append(c.getName())
+                        .append(" | ").append(c.getCredits() != null ? c.getCredits() : 5).append(" ECTS")
+                        .append(" | ").append(season)
+                        .append(" | ").append(c.getDifficulty() != null ? c.getDifficulty() : 3).append("/5")
+                        .append(" | ").append(type)
+                        .append(" | Sem ").append(clampSemester(item.getSemester()))
+                        .append(" | prereqs: ").append(prereqs)
+                        .append("\n");
+            }
+
+            String rawReply = aiService.sendPrompt(sb.toString());
+            return parseGeminiPacingPlan(rawReply);
+        } catch (RuntimeException ex) {
+            log.debug("Custom Gemini roadmap recommendation unavailable for student {}, using goal-aware fallback: {}",
+                    student.getStudentId(), ex.getMessage());
+            return null;
+        }
+    }
+
+    private Map<String, Integer> buildCustomGoalFallbackPlacements(
+            String goal,
+            int futureStart,
+            List<RoadmapItem> orderedMovables,
+            Map<Long, CurriculumCourse> curriculumByCourseId,
+            Map<Long, List<Course>> prereqMap,
+            Map<Long, Integer> latestValidSemesters,
+            Set<Long> completedIds,
+            Set<String> completedCodes,
+            Map<Long, Integer> fixedSemesterByCourseId,
+            Map<Integer, Integer> fixedSemCredits) {
+        String lower = goal.toLowerCase(Locale.ROOT);
+        Set<Integer> lightSemesters = new HashSet<>();
+        Matcher semMatcher = Pattern.compile("(?:sem(?:ester)?\\s*(\\d))").matcher(lower);
+        while (semMatcher.find()) {
+            int s = Integer.parseInt(semMatcher.group(1));
+            if (s >= futureStart && s <= TOTAL_SEMESTERS) {
+                lightSemesters.add(s);
+            }
+        }
+        if (lower.contains("year 4") || lower.contains("internship")) {
+            if (7 >= futureStart) lightSemesters.add(7);
+            if (8 >= futureStart) lightSemesters.add(8);
+        }
+        int lightCap = 20;
+        Matcher ectsMatcher = Pattern.compile("(\\d{2})\\s*ects").matcher(lower);
+        if (ectsMatcher.find()) {
+            int parsed = Integer.parseInt(ectsMatcher.group(1));
+            if (parsed >= 10 && parsed <= 30) {
+                lightCap = parsed;
+            }
+        }
+
+        Map<Long, Integer> assigned = new HashMap<>(fixedSemesterByCourseId);
+        Map<Integer, Integer> semCredits = new HashMap<>(fixedSemCredits);
+        Map<String, Integer> result = new HashMap<>();
+
+        for (RoadmapItem item : orderedMovables) {
+            Course c = item.getCourse();
+            if (c == null || c.getId() == null) continue;
+            int credits = c.getCredits() != null ? c.getCredits() : 5;
+            int minSem = futureStart;
+            for (Course req : prereqMap.getOrDefault(c.getId(), List.of())) {
+                if (req == null || req.getId() == null) continue;
+                if (CartService.isPrerequisiteSatisfied(req, completedIds, completedCodes)) continue;
+                Integer reqSem = assigned.get(req.getId());
+                if (reqSem != null) {
+                    minSem = Math.max(minSem, Math.min(TOTAL_SEMESTERS, reqSem + 1));
+                }
+            }
+            int maxSem = Math.max(minSem, latestValidSemesters.getOrDefault(c.getId(), TOTAL_SEMESTERS));
+            List<Integer> candidates = compatibleSemesters(c, minSem, maxSem);
+            int chosen = candidates.get(0);
+
+            if (isFinalCapstone(c) && candidates.contains(TOTAL_SEMESTERS)) {
+                chosen = TOTAL_SEMESTERS;
+            } else if (!lightSemesters.isEmpty()) {
+                int bestScore = Integer.MAX_VALUE;
+                for (int s : candidates) {
+                    int load = semCredits.getOrDefault(s, 0);
+                    int cap = lightSemesters.contains(s) ? lightCap : 35;
+                    int overCapPenalty = (load + credits > cap) ? 500 : 0;
+                    int lightPenalty = lightSemesters.contains(s) ? 100 : 0;
+                    int score = overCapPenalty + lightPenalty + load;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        chosen = s;
+                    }
+                }
+            } else {
+                CurriculumCourse cc = curriculumByCourseId.get(c.getId());
+                int recSem = cc != null && cc.getSemester() != null ? clampSemester(cc.getSemester()) : minSem;
+                chosen = chooseBalancedSemester(c, minSem, maxSem, recSem, credits, semCredits);
+            }
+
+            assigned.put(c.getId(), chosen);
+            semCredits.merge(chosen, credits, Integer::sum);
+            if (c.getCode() != null) {
+                result.put(c.getCode().toUpperCase(Locale.ROOT), chosen);
+            }
+        }
+        return result;
+    }
+
+    private Set<Long> resolveEnrolledCourseIds(Student student) {
+        if (student == null || student.getEnrolledCourses() == null) {
+            return Set.of();
+        }
+        return student.getEnrolledCourses().stream()
+                .filter(Objects::nonNull)
+                .map(Course::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+    }
+
     private GeminiPacingPlan parseGeminiPacingPlan(String rawReply) {
         if (!StringUtils.hasText(rawReply)) {
             return null;
@@ -530,7 +930,7 @@ public class RoadmapService {
     private String resolvePacingStrategy(Student student) {
         if (student != null && StringUtils.hasText(student.getPacingStrategy())) {
             String upper = student.getPacingStrategy().trim().toUpperCase(Locale.ROOT);
-            if ("FAST_TRACK".equals(upper) || "BALANCED".equals(upper)) {
+            if ("FAST_TRACK".equals(upper) || "BALANCED".equals(upper) || "CUSTOM_AI".equals(upper)) {
                 return upper;
             }
         }
@@ -817,74 +1217,156 @@ public class RoadmapService {
         Map<Long, CurriculumCourse> curriculumByCourseId = loadCurriculumByCourseId(student);
         List<CurriculumCourse> curriculumList = loadCurriculumList(student);
         Map<Long, List<Course>> prereqMap = loadPrerequisiteMap();
+        boolean hasCurriculum = !curriculumByCourseId.isEmpty();
+
+        List<CourseCompletion> completions = student.getId() != null
+                ? courseCompletionRepository.findForStudent(student.getId())
+                : List.of();
+        Map<String, Integer> termToSemIndex = buildTermIndexMap(completions, currentSem);
+
+        Map<Long, Course> completedCourseMap = new LinkedHashMap<>();
+        Map<Long, Integer> completedSemByCourseId = new HashMap<>();
+        if (student.getCompletedCourses() != null) {
+            for (Course c : student.getCompletedCourses()) {
+                if (c != null && c.getId() != null) {
+                    completedCourseMap.put(c.getId(), c);
+                }
+            }
+        }
+        for (CourseCompletion cc : completions) {
+            Course c = cc.getCourse();
+            if (c != null && c.getId() != null) {
+                completedCourseMap.putIfAbsent(c.getId(), c);
+                if (StringUtils.hasText(cc.getSemesterTaken())) {
+                    Integer mappedSem = termToSemIndex.get(cc.getSemesterTaken().trim());
+                    if (mappedSem != null) {
+                        completedSemByCourseId.put(c.getId(), mappedSem);
+                    }
+                }
+            }
+        }
+
+        Set<Long> completedIds = completedCourseMap.keySet();
+        Set<String> completedCodes = completedCourseMap.values().stream()
+                .map(Course::getCode)
+                .filter(Objects::nonNull)
+                .map(code -> code.toUpperCase(Locale.ROOT))
+                .collect(Collectors.toSet());
 
         Map<Long, RoadmapItem> placedByCourseId = new LinkedHashMap<>();
         Map<Integer, Integer> semesterCredits = new HashMap<>();
 
-        if (student.getCompletedCourses() != null) {
-            for (Course c : student.getCompletedCourses()) {
-                if (c == null || c.getId() == null) continue;
+        // Place ALL completed courses (including imported legacy/non-handbook transcript courses) into their factual past semesters
+        int maxCompletedSem = 0;
+        for (Course c : completedCourseMap.values()) {
+            Integer recordedSem = completedSemByCourseId.get(c.getId());
+            int sem;
+            if (recordedSem != null) {
+                sem = clampSemester(recordedSem);
+            } else {
                 CurriculumCourse cc = curriculumByCourseId.get(c.getId());
-                int sem = cc != null ? clampSemester(cc.getSemester()) : Math.max(1, currentSem - 1);
+                sem = cc != null ? clampSemester(cc.getSemester()) : Math.max(1, currentSem - 1);
                 if (sem > currentSem && currentSem > 1) {
                     sem = currentSem - 1;
                 }
-                addPlacement(placedByCourseId, semesterCredits, student, c, sem);
             }
+            maxCompletedSem = Math.max(maxCompletedSem, sem);
+            addPlacement(placedByCourseId, semesterCredits, student, c, sem);
         }
 
-        if (student.getEnrolledCourses() != null) {
+        boolean hasLegacyTranscriptCourses = hasCurriculum
+                && completedCourseMap.values().stream().anyMatch(c -> !curriculumByCourseId.containsKey(c.getId()));
+        boolean hasEnrolled = student.getEnrolledCourses() != null && !student.getEnrolledCourses().isEmpty();
+
+        if (hasEnrolled) {
             for (Course c : student.getEnrolledCourses()) {
                 if (c == null || c.getId() == null || placedByCourseId.containsKey(c.getId())) continue;
                 addPlacement(placedByCourseId, semesterCredits, student, c, currentSem);
             }
         }
 
+        int effectiveCurrentSem = hasEnrolled ? currentSem : Math.max(currentSem, maxCompletedSem);
+        int futureStart = effectiveCurrentSem >= TOTAL_SEMESTERS
+                ? TOTAL_SEMESTERS
+                : Math.min(TOTAL_SEMESTERS, effectiveCurrentSem + 1);
+
         List<CartItem> cartItems = cartItemRepository.findByStudent_StudentIdOrderByCourse_CodeAsc(studentId);
-        int nextSem = Math.min(TOTAL_SEMESTERS, currentSem + 1);
         for (CartItem cartItem : cartItems) {
             Course c = cartItem.getCourse();
             if (c == null || c.getId() == null || placedByCourseId.containsKey(c.getId())) continue;
-            addPlacement(placedByCourseId, semesterCredits, student, c, nextSem);
+            addPlacement(placedByCourseId, semesterCredits, student, c, futureStart);
         }
 
-        // Place remaining CORE courses in their recommended curriculum semester
+        // Identify earlier-semester CORE courses that are strictly needed as prerequisites for future CORE courses
+        Set<Long> requiredPrereqIdsForFutureCore = collectRequiredPrereqsForFutureCore(
+                curriculumList, prereqMap, futureStart, completedIds, completedCodes);
+
+        // Place remaining uncompleted CORE courses without overloading or blindly importing obsolete lower-year CORE for legacy transcripts
+        int priorCutoffSem = Math.max(maxCompletedSem, effectiveCurrentSem);
         for (CurriculumCourse cc : curriculumList) {
             Course c = cc.getCourse();
             if (c == null || c.getId() == null || placedByCourseId.containsKey(c.getId())) continue;
-            if ("CORE".equalsIgnoreCase(cc.getCourseType())) {
-                int targetSem = clampSemester(cc.getSemester());
-                addPlacement(placedByCourseId, semesterCredits, student, c, targetSem);
+            if (!"CORE".equalsIgnoreCase(cc.getCourseType())) continue;
+            if (CartService.isPrerequisiteSatisfied(c, completedIds, completedCodes)) continue;
+
+            if (hasLegacyTranscriptCourses
+                    && cc.getSemester() != null
+                    && cc.getSemester() <= priorCutoffSem
+                    && !requiredPrereqIdsForFutureCore.contains(c.getId())) {
+                // Surfaced in Curriculum Differences panel for optional 1-click planning
+                continue;
             }
+
+            int credits = c.getCredits() != null ? c.getCredits() : 5;
+            int targetSem = clampSemester(cc.getSemester());
+            if (!isFinalCapstone(c)
+                    && (targetSem <= effectiveCurrentSem
+                    || semesterCredits.getOrDefault(targetSem, 0) + credits > MAX_RECOMMENDED_CREDITS)) {
+                targetSem = pickFutureSeasonSemester(c, Math.max(futureStart, targetSem), credits, semesterCredits);
+            }
+            addPlacement(placedByCourseId, semesterCredits, student, c, targetSem);
         }
 
-        // Fill remaining capacity in each semester (up to 30 ECTS) with prerequisite-valid career-aligned electives
+        // Fill remaining capacity in future semesters (respecting 240 ECTS degree budget and 30 ECTS/term cap)
         String careerGoal = student.getCareerGoal();
         List<CurriculumCourse> remainingElectives = curriculumList.stream()
                 .filter(cc -> cc.getCourse() != null && cc.getCourse().getId() != null)
                 .filter(cc -> !placedByCourseId.containsKey(cc.getCourse().getId()))
+                .filter(cc -> !CartService.isPrerequisiteSatisfied(cc.getCourse(), completedIds, completedCodes))
                 .sorted(Comparator
                         .comparingInt((CurriculumCourse cc) -> cc.getSemester() != null ? cc.getSemester() : 6)
                         .thenComparingInt(cc -> matchesCareerGoal(cc.getCourse(), careerGoal) ? 0 : 1)
                         .thenComparing(cc -> cc.getCourse().getCode()))
                 .toList();
 
+        int totalPlacedCredits = semesterCredits.values().stream().mapToInt(Integer::intValue).sum();
         for (CurriculumCourse cc : remainingElectives) {
+            if (totalPlacedCredits >= TARGET_DEGREE_CREDITS) {
+                break;
+            }
             Course c = cc.getCourse();
             int credits = c.getCredits() != null ? c.getCredits() : 5;
             int targetSem = clampSemester(cc.getSemester());
+            if (targetSem < futureStart) continue;
             if (!arePrereqsPlacedBefore(c.getId(), targetSem, prereqMap, placedByCourseId)) {
                 continue;
             }
             int currentLoad = semesterCredits.getOrDefault(targetSem, 0);
             if (currentLoad + credits <= MAX_RECOMMENDED_CREDITS) {
                 addPlacement(placedByCourseId, semesterCredits, student, c, targetSem);
+                totalPlacedCredits += credits;
             }
         }
 
-        // Ensure every semester 1..8 has at least one course if catalog courses exist
+        // Ensure future semesters have courses when still under the 240 ECTS graduation budget
         for (int sem = 1; sem <= TOTAL_SEMESTERS; sem++) {
             final int s = sem;
+            if (hasLegacyTranscriptCourses && s < futureStart) {
+                continue;
+            }
+            if (totalPlacedCredits >= TARGET_DEGREE_CREDITS && s >= futureStart) {
+                continue;
+            }
             boolean emptySem = placedByCourseId.values().stream().noneMatch(item -> item.getSemester() == s);
             if (emptySem) {
                 Course fallback = null;
@@ -894,6 +1376,7 @@ public class RoadmapService {
                             && arePrereqsPlacedBefore(c.getId(), s, prereqMap, placedByCourseId)) {
                         if (isSeasonCompatible(c, s)) {
                             addPlacement(placedByCourseId, semesterCredits, student, c, s);
+                            totalPlacedCredits += (c.getCredits() != null ? c.getCredits() : 5);
                             fallback = null;
                             break;
                         }
@@ -904,6 +1387,7 @@ public class RoadmapService {
                 }
                 if (fallback != null) {
                     addPlacement(placedByCourseId, semesterCredits, student, fallback, s);
+                    totalPlacedCredits += (fallback.getCredits() != null ? fallback.getCredits() : 5);
                 }
             }
         }
@@ -912,6 +1396,118 @@ public class RoadmapService {
             return List.of();
         }
         return roadmapItemRepository.saveAll(placedByCourseId.values());
+    }
+
+    private Set<Long> collectRequiredPrereqsForFutureCore(
+            List<CurriculumCourse> curriculumList,
+            Map<Long, List<Course>> prereqMap,
+            int futureStart,
+            Set<Long> completedIds,
+            Set<String> completedCodes) {
+        Set<Long> required = new HashSet<>();
+        List<Long> queue = new ArrayList<>();
+        for (CurriculumCourse cc : curriculumList) {
+            Course c = cc.getCourse();
+            if (c == null || c.getId() == null) continue;
+            if (!"CORE".equalsIgnoreCase(cc.getCourseType())) continue;
+            if (CartService.isPrerequisiteSatisfied(c, completedIds, completedCodes)) continue;
+            int sem = cc.getSemester() != null ? clampSemester(cc.getSemester()) : futureStart;
+            if (sem >= futureStart) {
+                queue.add(c.getId());
+            }
+        }
+        Set<Long> visited = new HashSet<>();
+        int idx = 0;
+        while (idx < queue.size()) {
+            Long cid = queue.get(idx++);
+            if (!visited.add(cid)) continue;
+            for (Course req : prereqMap.getOrDefault(cid, List.of())) {
+                if (req == null || req.getId() == null) continue;
+                if (CartService.isPrerequisiteSatisfied(req, completedIds, completedCodes)) continue;
+                if (required.add(req.getId())) {
+                    queue.add(req.getId());
+                }
+            }
+        }
+        return required;
+    }
+
+    private int pickFutureSeasonSemester(
+            Course course,
+            int minSem,
+            int credits,
+            Map<Integer, Integer> semesterCredits) {
+        if (isFinalCapstone(course)) {
+            return TOTAL_SEMESTERS;
+        }
+        int clampedMin = Math.max(1, Math.min(TOTAL_SEMESTERS, minSem));
+        List<Integer> candidates = compatibleSemesters(course, clampedMin, TOTAL_SEMESTERS);
+        for (int s : candidates) {
+            if (semesterCredits.getOrDefault(s, 0) + credits <= MAX_RECOMMENDED_CREDITS) {
+                return s;
+            }
+        }
+        int bestSem = candidates.get(0);
+        int bestLoad = Integer.MAX_VALUE;
+        for (int s : candidates) {
+            int load = semesterCredits.getOrDefault(s, 0);
+            if (load < bestLoad) {
+                bestLoad = load;
+                bestSem = s;
+            }
+        }
+        return bestSem;
+    }
+
+    private Map<String, Integer> buildTermIndexMap(List<CourseCompletion> completions, int currentSem) {
+        List<String> distinctTerms = completions.stream()
+                .map(CourseCompletion::getSemesterTaken)
+                .filter(StringUtils::hasText)
+                .map(String::trim)
+                .distinct()
+                .sorted(Comparator.comparingInt(RoadmapService::termSortKey).thenComparing(String::compareToIgnoreCase))
+                .toList();
+        List<String> regularTerms = distinctTerms.stream()
+                .filter(t -> !isSummerTerm(t))
+                .toList();
+        Map<String, Integer> map = new HashMap<>();
+        int idx = 1;
+        for (String term : regularTerms) {
+            map.put(term, clampSemester(idx));
+            idx++;
+        }
+        // Attach Summer terms to the immediately preceding regular semester so they never shift Fall/Spring numbering
+        for (String term : distinctTerms) {
+            if (!isSummerTerm(term)) continue;
+            int sumKey = termSortKey(term);
+            int targetSem = 1;
+            for (String reg : regularTerms) {
+                if (termSortKey(reg) < sumKey) {
+                    targetSem = map.get(reg);
+                }
+            }
+            map.put(term, clampSemester(targetSem));
+        }
+        return map;
+    }
+
+    private static boolean isSummerTerm(String semester) {
+        return semester != null && semester.toLowerCase(Locale.ROOT).contains("summer");
+    }
+
+    private static int termSortKey(String semester) {
+        String lower = semester.toLowerCase(Locale.ROOT);
+        var matcher = java.util.regex.Pattern.compile("(\\d{4})").matcher(lower);
+        int year = matcher.find() ? Integer.parseInt(matcher.group(1)) : 9999;
+        int termOrder = 9;
+        if (lower.contains("spring")) {
+            termOrder = 1;
+        } else if (lower.contains("summer")) {
+            termOrder = 2;
+        } else if (lower.contains("fall") || lower.contains("autumn")) {
+            termOrder = 3;
+        }
+        return year * 10 + termOrder;
     }
 
     private boolean arePrereqsPlacedBefore(
@@ -1034,6 +1630,10 @@ public class RoadmapService {
                     semSeasonConflicts++;
                 }
 
+                boolean legacyTranscript = !curriculumByCourseId.isEmpty()
+                        && !curriculumByCourseId.containsKey(course.getId())
+                        && ("COMPLETED".equals(status) || "ENROLLED".equals(status));
+
                 semCredits += credits;
                 cards.add(new RoadmapCourseCardDto(
                         course.getId(),
@@ -1050,11 +1650,13 @@ public class RoadmapService {
                         prereqViolation,
                         violatedPrereqs,
                         seasonMismatch,
-                        seasonWarning
+                        seasonWarning,
+                        legacyTranscript
                 ));
             }
 
-            boolean overloaded = semCredits > MAX_RECOMMENDED_CREDITS;
+            boolean hasActiveOrPlanned = cards.stream().anyMatch(c -> !"COMPLETED".equals(c.status()));
+            boolean overloaded = hasActiveOrPlanned && semCredits > MAX_RECOMMENDED_CREDITS;
             String workloadState = overloaded ? "Overload" : (semCredits < 15 ? "Light" : "Balanced");
             if (overloaded) overloadedCount++;
 
@@ -1076,6 +1678,9 @@ public class RoadmapService {
             ));
         }
 
+        List<CurriculumGapCourseDto> curriculumDifferences = buildCurriculumDifferences(
+                student, items, curriculumByCourseId, completedIds, completedCodes, enrolledIds, placedSemesterByCourseId);
+
         return new RoadmapBoardDto(
                 semesterDtos,
                 totalCreditsAll,
@@ -1084,8 +1689,70 @@ public class RoadmapService {
                 totalSeasonConflicts,
                 overloadedCount,
                 pacingStrategy,
-                pacingSummary
+                pacingSummary,
+                curriculumDifferences
         );
+    }
+
+    private List<CurriculumGapCourseDto> buildCurriculumDifferences(
+            Student student,
+            List<RoadmapItem> boardItems,
+            Map<Long, CurriculumCourse> curriculumByCourseId,
+            Set<Long> completedIds,
+            Set<String> completedCodes,
+            Set<Long> enrolledIds,
+            Map<Long, Integer> placedSemesterByCourseId) {
+        if (curriculumByCourseId.isEmpty()) {
+            return List.of();
+        }
+        boolean hasLegacyTranscript = false;
+        for (Long cid : completedIds) {
+            if (!curriculumByCourseId.containsKey(cid)) {
+                hasLegacyTranscript = true;
+                break;
+            }
+        }
+        if (!hasLegacyTranscript) {
+            return List.of();
+        }
+
+        int currentSem = clampSemester(student.getCurrentSemester() != null ? student.getCurrentSemester() : 1);
+        int futureStart = Math.min(TOTAL_SEMESTERS, currentSem + 1);
+        Map<Integer, Integer> boardCredits = new HashMap<>();
+        for (int s = 1; s <= TOTAL_SEMESTERS; s++) {
+            boardCredits.put(s, 0);
+        }
+        for (RoadmapItem item : boardItems) {
+            if (item.getCourse() != null) {
+                boardCredits.merge(clampSemester(item.getSemester()),
+                        item.getCourse().getCredits() != null ? item.getCourse().getCredits() : 0,
+                        Integer::sum);
+            }
+        }
+
+        return loadCurriculumList(student).stream()
+                .filter(cc -> cc.getCourse() != null && cc.getCourse().getId() != null)
+                .filter(cc -> "CORE".equalsIgnoreCase(cc.getCourseType()))
+                .filter(cc -> !CartService.isPrerequisiteSatisfied(cc.getCourse(), completedIds, completedCodes))
+                .filter(cc -> !enrolledIds.contains(cc.getCourse().getId()))
+                .filter(cc -> !placedSemesterByCourseId.containsKey(cc.getCourse().getId()))
+                .map(cc -> {
+                    Course c = cc.getCourse();
+                    int credits = c.getCredits() != null ? c.getCredits() : 5;
+                    int recSem = cc.getSemester() != null ? clampSemester(cc.getSemester()) : 1;
+                    String season = StringUtils.hasText(c.getSeason()) ? c.getSeason().toUpperCase(Locale.ROOT) : "BOTH";
+                    int suggested = pickFutureSeasonSemester(c, futureStart, credits, boardCredits);
+                    return new CurriculumGapCourseDto(
+                            c.getId(),
+                            c.getCode(),
+                            c.getName(),
+                            credits,
+                            recSem,
+                            season,
+                            suggested
+                    );
+                })
+                .toList();
     }
 
     private Set<Long> resolveCompletedCourseIds(Student student) {

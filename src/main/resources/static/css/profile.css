@@ -57,7 +57,7 @@
 
 .stat-box .value {
     font-size: 1.45rem;
-    font-weight: 800;
+    font-weight: 700;
     color: var(--text-primary);
     margin-top: 0.15rem;
 }
@@ -119,16 +119,22 @@
 }
 
 .preset-chip:hover, .preset-chip.active {
-    background: var(--brand);
-    color: var(--brand-contrast);
-    border-color: var(--brand);
+    background: var(--brand-soft);
+    color: var(--brand);
+    border-color: var(--brand-border);
 }
 
 .history-filter-bar {
     margin-bottom: 0.75rem;
 }
 
-.completed-table-wrapper { overflow-x: auto; }
+.completed-table-wrapper {
+    max-height: 440px;
+    overflow-y: auto;
+    overflow-x: auto;
+    border: 1px solid var(--border-hairline);
+    border-radius: 10px;
+}
 
 .completed-table {
     width: 100%;
@@ -144,6 +150,9 @@
 }
 
 .completed-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
     background: var(--bg-subtle);
     color: var(--text-secondary);
     font-size: 0.72rem;
@@ -153,16 +162,6 @@
 }
 
 .code-cell { color: var(--brand); }
-
-.grade-pill {
-    display: inline-block;
-    padding: 0.14rem 0.48rem;
-    border-radius: 6px;
-    font-weight: 700;
-    font-size: 0.76rem;
-    background: var(--brand-soft);
-    color: var(--brand);
-}
 
 .action-row { display: flex; gap: 0.35rem; align-items: center; }
 

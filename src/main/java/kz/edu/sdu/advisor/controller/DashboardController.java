@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpSession;
+import kz.edu.sdu.advisor.model.Course;
 import kz.edu.sdu.advisor.model.Student;
 import kz.edu.sdu.advisor.model.dto.AcademicStandingDto;
 import kz.edu.sdu.advisor.model.dto.ChatTurnDto;
@@ -12,6 +13,7 @@ import kz.edu.sdu.advisor.model.dto.CourseRecommendationDto;
 import kz.edu.sdu.advisor.model.dto.EnrolledCourseDto;
 import kz.edu.sdu.advisor.model.dto.SemesterGpaPointDto;
 import kz.edu.sdu.advisor.repository.CourseCompletionRepository;
+import kz.edu.sdu.advisor.repository.CourseRepository;
 import kz.edu.sdu.advisor.service.AcademicContextService;
 import kz.edu.sdu.advisor.service.AiService;
 import kz.edu.sdu.advisor.service.AuthSessionHelper;
@@ -29,6 +31,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.multipart.MultipartFile;
@@ -36,7 +39,12 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -56,6 +64,7 @@ public class DashboardController {
     private final AuthSessionHelper authSessionHelper;
     private final AiService aiService;
     private final CourseCompletionRepository courseCompletionRepository;
+    private final CourseRepository courseRepository;
     private final CumulativeGpaService cumulativeGpaService;
     private final AcademicContextService academicContextService;
     private final SemesterPlanService semesterPlanService;
@@ -144,7 +153,7 @@ public class DashboardController {
                 reply = aiService.sendPrompt(contextualPrompt);
             } else {
                 String systemContext = academicContextService.buildSystemContext(
-                        student, page, runtimeContext, recommendations);
+                        student, page, runtimeContext, recommendations, trimmed);
                 reply = aiService.sendConversation(systemContext, history, trimmed);
             }
             if (reply == null || reply.isBlank()) {
@@ -188,7 +197,7 @@ public class DashboardController {
                 : List.of();
         List<ChatTurnDto> history = parseHistory(historyJson);
         String systemContext = academicContextService.buildSystemContext(
-                student, page, runtimeContext, recommendations);
+                student, page, runtimeContext, recommendations, trimmed);
         String fallbackReply = semesterPlanService.buildSmartFallbackReply(student, trimmed, page, recommendations);
 
         SseEmitter emitter = new SseEmitter(60_000L);
@@ -324,5 +333,88 @@ public class DashboardController {
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
         }
+    }
+
+    @PostMapping("/api/copilot/simulate-gpa")
+    @ResponseBody
+    public ResponseEntity<?> simulateGpaFromCopilot(
+            @RequestBody Map<String, Object> body,
+            HttpSession session) {
+        Student student = authSessionHelper.resolveAuthenticatedStudent(session).orElse(null);
+        if (student == null) {
+            return ResponseEntity.status(401).body(Map.of("error", "Session expired. Please log in again."));
+        }
+        if (body == null || !(body.get("grades") instanceof Map<?, ?> rawGrades) || rawGrades.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Provide at least one course code and grade to simulate."));
+        }
+
+        List<CompletedCourseDto> completed = courseCompletionRepository.findForStudent(student.getId())
+                .stream()
+                .map(CompletedCourseDto::of)
+                .toList();
+        Double baselineGpa = cumulativeGpaService.calculate(completed);
+        double currentGpa = baselineGpa != null
+                ? baselineGpa
+                : (student.getGpa() != null ? student.getGpa() : 0.0);
+
+        Map<String, CompletedCourseDto> simulatedByCode = new LinkedHashMap<>();
+        for (CompletedCourseDto c : completed) {
+            if (c.code() != null) {
+                simulatedByCode.put(c.code().toUpperCase(Locale.ROOT), c);
+            }
+        }
+
+        List<Map<String, Object>> simulatedCourseRows = new ArrayList<>();
+        try {
+            for (Map.Entry<?, ?> entry : rawGrades.entrySet()) {
+                if (entry.getKey() == null || entry.getValue() == null) continue;
+                String code = String.valueOf(entry.getKey()).trim().toUpperCase(Locale.ROOT);
+                String grade = String.valueOf(entry.getValue()).trim().toUpperCase(Locale.ROOT);
+                Integer pts = cumulativeGpaService.gradePoints(grade);
+                if (pts == null) {
+                    return ResponseEntity.badRequest().body(Map.of("error", "Unsupported GPA grade for " + code + ": " + grade));
+                }
+                Course course = courseRepository.findByCode(code)
+                        .orElseThrow(() -> new IllegalArgumentException("Course not found in catalog: " + code));
+                int credits = course.getCredits() != null && course.getCredits() > 0 ? course.getCredits() : 5;
+                CompletedCourseDto existing = simulatedByCode.get(code);
+                boolean isRetake = existing != null;
+                simulatedByCode.put(code, new CompletedCourseDto(
+                        course.getCode(),
+                        course.getName(),
+                        credits,
+                        grade,
+                        "Simulated"
+                ));
+                simulatedCourseRows.add(Map.of(
+                        "code", course.getCode(),
+                        "name", course.getName(),
+                        "credits", credits,
+                        "grade", grade,
+                        "points", String.format(Locale.US, "%.2f", pts / 100.0),
+                        "retake", isRetake
+                ));
+            }
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
+
+        if (simulatedCourseRows.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "No valid course grades supplied for simulation."));
+        }
+
+        Double computedProjected = cumulativeGpaService.calculate(new ArrayList<>(simulatedByCode.values()));
+        double projectedGpa = computedProjected != null ? computedProjected : currentGpa;
+        double delta = BigDecimal.valueOf(projectedGpa - currentGpa)
+                .setScale(2, RoundingMode.HALF_UP)
+                .doubleValue();
+
+        return ResponseEntity.ok(Map.of(
+                "currentGpa", currentGpa,
+                "projectedGpa", projectedGpa,
+                "delta", delta,
+                "scholarshipSafe", projectedGpa >= 3.00,
+                "simulatedCourses", simulatedCourseRows
+        ));
     }
 }

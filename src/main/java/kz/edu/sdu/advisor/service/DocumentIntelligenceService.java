@@ -135,16 +135,19 @@ public class DocumentIntelligenceService {
                 .orElseThrow(() -> new IllegalArgumentException("Student not found: " + studentId));
         Long studentDbId = student.getId();
 
+        // Always clear cached roadmap items so the 8-semester plan rebuilds from the updated transcript
+        roadmapItemRepository.deleteByStudent_StudentId(studentId);
         if (replaceExisting) {
             student.getCompletedCourses().clear();
             student.getEnrolledCourses().clear();
             studentRepository.saveAndFlush(student);
             courseCompletionRepository.deleteAllForStudent(studentDbId);
-            roadmapItemRepository.deleteByStudent_StudentId(studentId);
             entityManager.flush();
             entityManager.clear();
             student = studentRepository.findByStudentId(studentId)
                     .orElseThrow(() -> new IllegalArgumentException("Student not found: " + studentId));
+        } else {
+            roadmapItemRepository.flush();
         }
 
         Map<String, Course> byCode = courseRepository.findAll(Sort.by("code")).stream()
@@ -235,7 +238,11 @@ public class DocumentIntelligenceService {
 
         Integer detectedSemester = null;
         if (!completedTerms.isEmpty() || !inProgressCourseEntities.isEmpty()) {
-            int semCount = completedTerms.size() + (inProgressCourseEntities.isEmpty() ? 0 : 1);
+            long regularTermCount = completedTerms.stream()
+                    .filter(t -> !t.toLowerCase(Locale.ROOT).contains("summer"))
+                    .count();
+            int baseTerms = regularTermCount > 0 ? (int) regularTermCount : completedTerms.size();
+            int semCount = baseTerms + (inProgressCourseEntities.isEmpty() ? 0 : 1);
             detectedSemester = Math.max(1, Math.min(8, semCount));
             reloaded.setCurrentSemester(detectedSemester);
         }

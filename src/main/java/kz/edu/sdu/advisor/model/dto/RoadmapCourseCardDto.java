@@ -20,6 +20,27 @@ public record RoadmapCourseCardDto(
         boolean prerequisiteViolation,
         List<String> violatedPrerequisites,
         boolean seasonMismatch,
-        String seasonWarning
+        String seasonWarning,
+        boolean legacyTranscript
 ) {
+    public RoadmapCourseCardDto(
+            Long courseId,
+            String code,
+            String name,
+            int credits,
+            int difficulty,
+            String courseType,
+            String category,
+            String season,
+            String status,
+            int semester,
+            List<String> prerequisiteCodes,
+            boolean prerequisiteViolation,
+            List<String> violatedPrerequisites,
+            boolean seasonMismatch,
+            String seasonWarning) {
+        this(courseId, code, name, credits, difficulty, courseType, category, season,
+                status, semester, prerequisiteCodes, prerequisiteViolation, violatedPrerequisites,
+                seasonMismatch, seasonWarning, false);
+    }
 }

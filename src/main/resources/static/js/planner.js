@@ -820,7 +820,7 @@ function renderPrerequisiteGraph(detail) {
     const statusColors = {
         COMPLETED: { fill: 'var(--success-soft)', stroke: 'var(--success)', text: 'var(--success)' },
         ENROLLED: { fill: 'var(--brand-soft)', stroke: 'var(--brand)', text: 'var(--brand)' },
-        IN_CART: { fill: 'var(--ai-soft)', stroke: '#6366F1', text: 'var(--ai-text)' },
+        IN_CART: { fill: 'var(--ai-soft)', stroke: 'var(--ai-text)', text: 'var(--ai-text)' },
         ELIGIBLE: { fill: 'var(--bg-surface)', stroke: 'var(--border-strong)', text: 'var(--text-primary)' },
         LOCKED: { fill: 'var(--danger-soft)', stroke: 'var(--danger)', text: 'var(--danger)' }
     };
@@ -1161,6 +1161,7 @@ function renderSemesterColHtml(sem) {
                         <span class="badge-type">${escapeHtml(card.category || card.courseType)}</span>
                         <span class="badge-season">${seasonLabel}</span>
                         <span class="roadmap-status-badge status-${escapeHtml((card.status || 'planned').toLowerCase())}">${escapeHtml(card.status)}</span>
+                        ${card.legacyTranscript ? '<span class="badge-legacy-transcript" title="Completed course from your imported transcript (outside the 2026 handbook)">Transcript</span>' : ''}
                     </div>
                     ${violationHtml}
                     ${seasonWarningHtml}
@@ -1200,7 +1201,12 @@ function renderRoadmapBoard(board) {
     const pacingSummaryEl = document.getElementById('roadmap-pacing-summary');
     if (pacingSummaryEl && board.pacingSummary) pacingSummaryEl.textContent = board.pacingSummary;
     const pacingSelect = document.getElementById('pacing-strategy-select');
-    if (pacingSelect && board.activePacingStrategy) pacingSelect.value = board.activePacingStrategy;
+    if (pacingSelect && board.activePacingStrategy) {
+        const hasOption = Array.from(pacingSelect.options).some(opt => opt.value === board.activePacingStrategy);
+        if (hasOption) {
+            pacingSelect.value = board.activePacingStrategy;
+        }
+    }
 
     const prereqConflictEl = document.getElementById('roadmap-prereq-conflicts');
     if (prereqConflictEl) {
@@ -1222,6 +1228,8 @@ function renderRoadmapBoard(board) {
         seasonConflictEl.className = 'validation-pill ' + (sc > 0 ? 'pill-warn' : 'pill-ok');
         seasonConflictEl.textContent = sc > 0 ? (`${sc} Season Mismatch(es)`) : '✓ Seasons Compatible';
     }
+
+    renderCurriculumDifferencesPanel(board.curriculumDifferences || []);
 
     const grid = document.getElementById('roadmap-grid');
     if (!grid) return;
@@ -1682,6 +1690,47 @@ function initDeepLinkCourseModal() {
         const el = document.querySelector(`.catalog-item[data-course-code="${courseCode.toUpperCase()}"]`);
         if (el) openCourseDetailModal(el.getAttribute('data-course-id'));
     }
+}
+
+window.applyExternalRoadmapBoard = function applyExternalRoadmapBoard(board) {
+    renderRoadmapBoard(board);
+};
+
+function renderCurriculumDifferencesPanel(diffs) {
+    const panel = document.getElementById('roadmap-curriculum-diffs');
+    const countEl = document.getElementById('roadmap-diffs-count');
+    const listEl = document.getElementById('roadmap-diffs-list');
+    if (!panel || !listEl) return;
+
+    if (!Array.isArray(diffs) || diffs.length === 0) {
+        panel.style.display = 'none';
+        panel.removeAttribute('open');
+        listEl.innerHTML = '';
+        if (countEl) countEl.textContent = '0';
+        return;
+    }
+
+    panel.style.display = '';
+    if (countEl) countEl.textContent = String(diffs.length);
+    listEl.innerHTML = diffs.map(diff => {
+        const seasonLabel = diff.season === 'FALL' ? 'Fall Only' : (diff.season === 'SPRING' ? 'Spring Only' : 'Fall/Spring');
+        return `
+            <div class="roadmap-diff-item">
+                <div class="roadmap-diff-info">
+                    <span class="course-code mono">${escapeHtml(diff.code)}</span>
+                    <span class="roadmap-diff-name">${escapeHtml(diff.name)}</span>
+                    <span class="credit-tag tabular-nums">${diff.credits} ECTS</span>
+                    <span class="badge-season">${seasonLabel}</span>
+                    <span class="roadmap-diff-rec">Handbook Sem ${diff.recommendedSemester}</span>
+                </div>
+                <button type="button"
+                        class="btn-course-details"
+                        data-course-id="${diff.courseId}"
+                        data-target-sem="${diff.suggestedFutureSemester}"
+                        onclick="moveRoadmapCourse(this.getAttribute('data-course-id'), this.getAttribute('data-target-sem'))">+ Plan in Sem ${diff.suggestedFutureSemester}</button>
+            </div>
+        `;
+    }).join('');
 }
 
 if (document.readyState === 'loading') {

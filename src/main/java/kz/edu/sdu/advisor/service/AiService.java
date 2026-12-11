@@ -47,6 +47,8 @@ public class AiService {
     private static final String GENERATE_CONTENT_PATH = "/models/{model}:generateContent";
     private static final String STREAM_CONTENT_PATH = "/models/{model}:streamGenerateContent?alt=sse";
     private static final String API_KEY_HEADER = "x-goog-api-key";
+    private static final GeminiRequest.GenerationConfig CHAT_GENERATION_CONFIG =
+            new GeminiRequest.GenerationConfig(0.35, 0.9, 1500);
 
     private final RestClient geminiRestClient;
     private final GeminiProperties geminiProperties;
@@ -169,7 +171,7 @@ public class AiService {
             }
         }
         contents.add(new GeminiContent("user", List.of(new GeminiPart(latestUserMessage))));
-        return GeminiRequest.ofConversation(systemInstruction, contents);
+        return GeminiRequest.ofConversation(systemInstruction, contents, CHAT_GENERATION_CONFIG);
     }
 
     private String extractTextQuietly(GeminiResponse response) {

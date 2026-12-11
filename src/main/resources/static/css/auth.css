@@ -9,24 +9,13 @@
 
 .auth-brand-pane {
     position: relative;
-    background: linear-gradient(155deg, #0F172A 0%, #1E3A8A 58%, #1E40AF 100%);
+    background: linear-gradient(160deg, #122142 0%, #1D3774 60%, #244694 100%);
     color: #F8FAFC;
     padding: 40px 44px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     overflow: hidden;
-}
-
-.auth-brand-pane::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background-image:
-        linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
-    background-size: 32px 32px;
-    pointer-events: none;
 }
 
 .auth-brand-top,
@@ -169,13 +158,11 @@
 .login-card {
     width: 100%;
     max-width: 440px;
-    background: var(--glass-bg-elevated);
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
+    background: var(--bg-surface);
     border: 1px solid var(--border-hairline);
     border-radius: var(--radius-xl);
     padding: 32px;
-    box-shadow: var(--glass-specular), var(--shadow-md);
+    box-shadow: var(--shadow-sm);
 }
 
 .login-card.register-card {
@@ -415,9 +402,9 @@
 }
 
 .aspiration-chip.active {
-    background: var(--brand);
-    color: var(--brand-contrast);
-    border-color: var(--brand);
+    background: var(--brand-soft);
+    color: var(--brand);
+    border-color: var(--brand-border);
 }
 
 /* Password Strength Meter */

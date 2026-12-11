@@ -1,16 +1,22 @@
 package kz.edu.sdu.advisor.service;
 
 import kz.edu.sdu.advisor.model.Course;
+import kz.edu.sdu.advisor.model.CourseCompletion;
+import kz.edu.sdu.advisor.model.Student;
 import kz.edu.sdu.advisor.model.dto.RoadmapBoardDto;
 import kz.edu.sdu.advisor.model.dto.RoadmapCourseCardDto;
 import kz.edu.sdu.advisor.model.dto.RoadmapSemesterDto;
+import kz.edu.sdu.advisor.repository.CourseCompletionRepository;
 import kz.edu.sdu.advisor.repository.CourseRepository;
+import kz.edu.sdu.advisor.repository.StudentRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -25,6 +31,12 @@ class RoadmapServiceTest {
 
     @Autowired
     private CourseRepository courseRepository;
+
+    @Autowired
+    private StudentRepository studentRepository;
+
+    @Autowired
+    private CourseCompletionRepository courseCompletionRepository;
 
     @Test
     @DisplayName("US-18: getRoadmap populates all 8 semesters with completed, enrolled, and planned curriculum courses")
@@ -153,5 +165,112 @@ class RoadmapServiceTest {
         assertThatThrownBy(() -> roadmapService.removeCourseFromRoadmap("240103000", css105.getId()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Completed");
+    }
+
+    @Test
+    @DisplayName("Variant 1 Degree Audit: imported non-handbook transcript courses stay in factual past semesters and prevent 50+ ECTS future bloat")
+    void importedNonHandbookCourses_appearInFactualPastSemestersAndPreventFutureBloat() {
+        Student student = studentRepository.findByStudentId("240103000").orElseThrow();
+
+        // Simulate 6 non-handbook imported transcript courses (30 ECTS total) + legacy CSS108 equivalent
+        for (int i = 1; i <= 6; i++) {
+            Course extra = new Course();
+            extra.setCode("TRN10" + i);
+            extra.setName("Imported Transfer Course " + i);
+            extra.setCredits(5);
+            extra.setDifficulty(3);
+            extra.setSeason("BOTH");
+            extra.setDescription("Imported from official SDU academic transcript.");
+            extra = courseRepository.saveAndFlush(extra);
+            courseCompletionRepository.saveAndFlush(new CourseCompletion(student.getId(), extra, "A", "Fall 2024"));
+        }
+
+        Course css108 = new Course();
+        css108.setCode("CSS108");
+        css108.setName("Object-Oriented Programming and Practice");
+        css108.setCredits(6);
+        css108.setDifficulty(3);
+        css108.setSeason("SPRING");
+        css108.setDescription("Imported from official SDU academic transcript.");
+        css108 = courseRepository.saveAndFlush(css108);
+        courseCompletionRepository.saveAndFlush(new CourseCompletion(student.getId(), css108, "A", "Spring 2025"));
+
+        // Remove History of Kazakhstan (MDE171, Sem 1 non-prereq CORE) to simulate a legacy transcript gap
+        Course mde171 = courseRepository.findByCode("MDE171").orElse(null);
+        if (mde171 != null) {
+            courseCompletionRepository.deleteById(new CourseCompletion.Id(student.getId(), mde171.getId()));
+            courseCompletionRepository.flush();
+        }
+
+        RoadmapBoardDto board = roadmapService.resetRoadmap("240103000");
+
+        // All imported courses remain preserved in transcript completions
+        assertThat(courseCompletionRepository.findForStudent(student.getId()))
+                .extracting(cc -> cc.getCourse().getCode())
+                .contains("TRN101", "TRN106", "CSS108");
+
+        // Non-handbook imported courses appear factually in Sem 1 / Sem 2 tagged legacyTranscript=true
+        assertThat(board.semesters().get(0).courses())
+                .anyMatch(c -> "TRN101".equals(c.code()) && c.legacyTranscript() && "COMPLETED".equals(c.status()));
+        assertThat(board.semesters().get(1).courses())
+                .anyMatch(c -> "CSS108".equals(c.code()) && c.legacyTranscript() && "COMPLETED".equals(c.status()));
+
+        // None of the legacy imported courses leak into future semesters (Sem 4..8)
+        List<RoadmapCourseCardDto> futureCards = board.semesters().subList(3, 8).stream()
+                .flatMap(s -> s.courses().stream())
+                .toList();
+        assertThat(futureCards)
+                .extracting(RoadmapCourseCardDto::code)
+                .doesNotContain("TRN101", "TRN106", "CSS108");
+
+        // Every future semester stays within the 40 ECTS hard cap (never 50+ ECTS bloat) with 0 conflicts
+        for (int s = 3; s < 8; s++) {
+            assertThat(board.semesters().get(s).totalCredits()).isLessThanOrEqualTo(40);
+        }
+        assertThat(board.seasonConflictCount()).isZero();
+        assertThat(board.prerequisiteConflictCount()).isZero();
+        assertThat(board.overloadedSemesterCount()).isLessThanOrEqualTo(1);
+
+        if (mde171 != null) {
+            assertThat(futureCards)
+                    .extracting(RoadmapCourseCardDto::code)
+                    .doesNotContain("MDE171");
+            assertThat(board.curriculumDifferences())
+                    .anyMatch(diff -> "MDE171".equals(diff.code()));
+        }
+    }
+
+    @Test
+    @DisplayName("Summer terms stay attached to the preceding regular semester without shifting Fall/Spring numbering")
+    void summerTerm_doesNotShiftSubsequentFallSpringSemesterNumbering() {
+        Student student = studentRepository.findByStudentId("240103000").orElseThrow();
+
+        Course sumCourse = new Course();
+        sumCourse.setCode("SUM201");
+        sumCourse.setName("Summer Elective");
+        sumCourse.setCredits(5);
+        sumCourse.setDifficulty(2);
+        sumCourse.setSeason("BOTH");
+        sumCourse.setDescription("Imported summer course.");
+        sumCourse = courseRepository.saveAndFlush(sumCourse);
+        courseCompletionRepository.saveAndFlush(new CourseCompletion(student.getId(), sumCourse, "A", "Summer 2025"));
+
+        Course fallCourse = new Course();
+        fallCourse.setCode("FAL301");
+        fallCourse.setName("Fall Junior Course");
+        fallCourse.setCredits(5);
+        fallCourse.setDifficulty(3);
+        fallCourse.setSeason("FALL");
+        fallCourse.setDescription("Imported fall course.");
+        fallCourse = courseRepository.saveAndFlush(fallCourse);
+        courseCompletionRepository.saveAndFlush(new CourseCompletion(student.getId(), fallCourse, "A", "Fall 2025"));
+
+        RoadmapBoardDto board = roadmapService.resetRoadmap("240103000");
+
+        // Summer 2025 attaches to Sem 2 (after Spring 2025), and Fall 2025 stays in Sem 3 (odd = FALL)
+        assertThat(board.semesters().get(1).courses())
+                .anyMatch(c -> "SUM201".equals(c.code()));
+        assertThat(board.semesters().get(2).courses())
+                .anyMatch(c -> "FAL301".equals(c.code()));
     }
 }

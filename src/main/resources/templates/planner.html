@@ -407,6 +407,38 @@
                         </p>
                     </div>
 
+                    <!-- Curriculum Differences (Unmatched lower-year CORE from 2026 Handbook when legacy transcript imported) -->
+                    <details id="roadmap-curriculum-diffs"
+                             class="roadmap-diffs-panel"
+                             th:style="${#lists.isEmpty(roadmap.curriculumDifferences) ? 'display: none;' : ''}">
+                        <summary class="roadmap-diffs-summary">
+                            <span class="roadmap-diffs-title">
+                                Handbook Curriculum Differences
+                                <span id="roadmap-diffs-count"
+                                      class="count-pill tabular-nums"
+                                      th:text="${#lists.size(roadmap.curriculumDifferences)}">0</span>
+                            </span>
+                            <span class="roadmap-diffs-hint">Unmatched earlier CORE courses not auto-forced into future semesters</span>
+                        </summary>
+                        <div id="roadmap-diffs-list" class="roadmap-diffs-list">
+                            <div class="roadmap-diff-item" th:each="diff : ${roadmap.curriculumDifferences}">
+                                <div class="roadmap-diff-info">
+                                    <span class="course-code mono" th:text="${diff.code}">INF114</span>
+                                    <span class="roadmap-diff-name" th:text="${diff.name}">Course Name</span>
+                                    <span class="credit-tag tabular-nums" th:text="${diff.credits + ' ECTS'}">5 ECTS</span>
+                                    <span class="badge-season"
+                                          th:text="${diff.season == 'FALL' ? 'Fall Only' : (diff.season == 'SPRING' ? 'Spring Only' : 'Fall/Spring')}">Fall Only</span>
+                                    <span class="roadmap-diff-rec" th:text="${'Handbook Sem ' + diff.recommendedSemester}">Handbook Sem 2</span>
+                                </div>
+                                <button type="button"
+                                        class="btn-course-details"
+                                        th:attr="data-course-id=${diff.courseId},data-target-sem=${diff.suggestedFutureSemester}"
+                                        onclick="moveRoadmapCourse(this.getAttribute('data-course-id'), this.getAttribute('data-target-sem'))"
+                                        th:text="${'+ Plan in Sem ' + diff.suggestedFutureSemester}">+ Plan in Sem 4</button>
+                            </div>
+                        </div>
+                    </details>
+
                     <!-- Grouped into Years 1..4 (each 2 semesters: Fall | Spring) -->
                     <div id="roadmap-grid" class="roadmap-years-stack">
                         <div class="roadmap-year-group" th:each="yearIdx : ${#numbers.sequence(0, 3)}">
@@ -457,6 +489,9 @@
                                                 <span class="roadmap-status-badge"
                                                       th:classappend="'status-' + ${#strings.toLowerCase(card.status)}"
                                                       th:text="${card.status}">PLANNED</span>
+                                                <span th:if="${card.legacyTranscript}"
+                                                      class="badge-legacy-transcript"
+                                                      title="Completed course from your imported transcript (outside the 2026 handbook)">Transcript</span>
                                             </div>
                                             <div th:if="${card.prerequisiteViolation}" class="badge-roadmap-violation">
                                                 Missing/out-of-order prereq: <span th:text="${#strings.listJoin(card.violatedPrerequisites, ', ')}"></span>
