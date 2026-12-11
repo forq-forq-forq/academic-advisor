@@ -56,15 +56,17 @@
 }
 
 .stat-box .value {
-    font-size: 1.45rem;
-    font-weight: 800;
+    font-family: var(--font-serif);
+    font-size: 1.65rem;
+    font-weight: 400;
     color: var(--text-primary);
     margin-top: 0.15rem;
 }
 
 .sub-heading {
-    font-size: 0.88rem;
-    font-weight: 700;
+    font-family: var(--font-serif);
+    font-size: 1.05rem;
+    font-weight: 400;
     color: var(--text-primary);
     margin-bottom: 0.7rem;
 }
@@ -119,9 +121,9 @@
 }
 
 .preset-chip:hover, .preset-chip.active {
-    background: var(--brand);
-    color: var(--brand-contrast);
-    border-color: var(--brand);
+    background: var(--brand-soft);
+    color: var(--brand);
+    border-color: var(--brand-border);
 }
 
 .history-filter-bar {
@@ -192,7 +194,10 @@
     cursor: pointer;
 }
 
-.btn-delete:hover { background: var(--danger); color: #FFFFFF; }
+.btn-delete:hover {
+    background: rgba(161, 77, 92, 0.16);
+    border-color: var(--danger);
+}
 
 .empty-state {
     text-align: center;

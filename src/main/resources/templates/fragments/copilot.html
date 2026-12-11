@@ -4,34 +4,34 @@
 <div th:fragment="copilotWidget" id="ai-copilot-root"
      th:attr="data-student-id=${student != null ? student.studentId : 'guest'}">
 
-    <!-- Floating Trigger Button (AI Indigo -> Violet Gradient) -->
+    <!-- Calm Native Floating Advisor Trigger -->
     <button type="button"
             id="copilot-fab"
             class="copilot-fab"
-            aria-label="Open AI Academic Copilot"
+            aria-label="Open Academic Advisor"
             aria-expanded="false"
             aria-controls="copilot-drawer">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
         </svg>
-        <span>AI Copilot</span>
+        <span>Ask Advisor</span>
     </button>
 
-    <!-- Dockable Side-Panel / Floating Copilot Drawer -->
+    <!-- Dockable Editorial Advisor Drawer -->
     <aside id="copilot-drawer"
            class="copilot-drawer"
            role="dialog"
-           aria-label="AI Academic Advisor Copilot">
+           aria-label="SDU Academic Advisor Assistant">
         <div class="copilot-header">
             <div class="copilot-header-title">
                 <div class="copilot-title-row">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
                     </svg>
-                    <h2>AI Advisor Copilot</h2>
-                    <span class="copilot-ai-badge">AI</span>
+                    <h2>Academic Advisor</h2>
+                    <span class="copilot-ai-badge">SDU</span>
                 </div>
-                <span class="copilot-header-subtitle">Context-aware academic intelligence</span>
+                <span class="copilot-header-subtitle">Curriculum, prerequisites &amp; study planning</span>
             </div>
             <div class="copilot-header-actions">
                 <button type="button"
@@ -46,11 +46,11 @@
                 <button type="button"
                         id="copilot-close-btn"
                         class="copilot-icon-btn"
-                        aria-label="Close AI Copilot">✕</button>
+                        aria-label="Close Advisor">✕</button>
             </div>
         </div>
 
-        <div class="copilot-mode-bar" role="tablist" aria-label="AI Copilot Modes">
+        <div class="copilot-mode-bar" role="tablist" aria-label="Advisor Modes">
             <div class="segmented-control copilot-segmented">
                 <span class="segmented-thumb"></span>
                 <button type="button" class="segmented-btn active" data-copilot-mode="chat">Chat</button>
@@ -62,7 +62,7 @@
         <div class="copilot-body" id="copilot-panel-chat">
             <div id="chat-window">
                 <div class="welcome-hint" id="welcome-hint">
-                    <span class="copilot-welcome-badge">AI Assistant</span>
+                    <span class="copilot-welcome-badge">Advisor Desk</span>
                     <p>Hello, <strong th:text="${student != null ? student.name : 'Student'}">Student</strong>. Ask anything about your GPA, prerequisites, workload balance, or degree roadmap.</p>
                 </div>
             </div>
@@ -78,7 +78,7 @@
             <div id="input-area">
                 <textarea id="message-input"
                           rows="1"
-                          placeholder="Ask AI Copilot…"
+                          placeholder="Ask your academic advisor…"
                           aria-label="Chat message input"></textarea>
                 <button id="send-btn" type="button">Send</button>
             </div>
@@ -98,7 +98,7 @@
         </div>
 
         <div class="copilot-tool-panel" id="copilot-panel-job" style="display: none;">
-            <p class="copilot-tool-desc">Paste a LinkedIn or job description below to extract required skills and rank the best matching SDU electives.</p>
+            <p class="copilot-tool-desc">Paste a job description below to extract required skills and rank the best matching SDU electives.</p>
             <form id="copilot-job-form" class="copilot-tool-form">
                 <textarea id="job-description-input" class="copilot-textarea" rows="5" placeholder="Paste role requirements (e.g., Java, Spring Boot, PostgreSQL, Docker, Kubernetes, CI/CD, Microservices)…" required></textarea>
                 <button type="submit" id="btn-match-job" class="btn btn-ai">Map Job Skills to Courses</button>

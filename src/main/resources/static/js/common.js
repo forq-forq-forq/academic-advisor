@@ -76,15 +76,6 @@
     };
 
     document.addEventListener('DOMContentLoaded', () => {
-        // Liquid Glass cursor spotlight
-        document.addEventListener('pointermove', (e) => {
-            const card = e.target.closest && e.target.closest('.bento-card, .panel, .linear-card');
-            if (!card) return;
-            const rect = card.getBoundingClientRect();
-            card.style.setProperty('--mx', (e.clientX - rect.left) + 'px');
-            card.style.setProperty('--my', (e.clientY - rect.top) + 'px');
-        }, { passive: true });
-
         // Count-up KPI values marked with data-countup
         document.querySelectorAll('[data-countup]').forEach(el => {
             const raw = parseFloat(el.getAttribute('data-countup'));

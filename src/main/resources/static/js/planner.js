@@ -820,7 +820,7 @@ function renderPrerequisiteGraph(detail) {
     const statusColors = {
         COMPLETED: { fill: 'var(--success-soft)', stroke: 'var(--success)', text: 'var(--success)' },
         ENROLLED: { fill: 'var(--brand-soft)', stroke: 'var(--brand)', text: 'var(--brand)' },
-        IN_CART: { fill: 'var(--ai-soft)', stroke: '#6366F1', text: 'var(--ai-text)' },
+        IN_CART: { fill: 'var(--brand-soft)', stroke: 'var(--brand)', text: 'var(--brand)' },
         ELIGIBLE: { fill: 'var(--bg-surface)', stroke: 'var(--border-strong)', text: 'var(--text-primary)' },
         LOCKED: { fill: 'var(--danger-soft)', stroke: 'var(--danger)', text: 'var(--danger)' }
     };

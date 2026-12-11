@@ -2,101 +2,100 @@
 <html xmlns:th="http://www.thymeleaf.org" lang="en">
 <body>
 
-<!-- Fixed Collapsible Left Sidebar -->
-<div th:fragment="sidebar(activePage, student)">
+<!-- Full-Width Academic Editorial Top Masthead (keeps sidebar fragment contract) -->
+<div th:fragment="sidebar(activePage, student)" class="topnav-fragment-wrap">
     <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
-    <aside id="app-sidebar" class="app-sidebar" aria-label="Primary Navigation">
-        <div class="sidebar-top">
-            <a th:href="@{/dashboard}" class="sidebar-brand">
+    <header id="app-sidebar" class="app-topnav" aria-label="Primary Navigation">
+        <div class="topnav-inner">
+            <a th:href="@{/dashboard}" class="topnav-brand">
                 <span class="brand-mark" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
                         <path d="M6 12v5c3 3 9 3 12 0v-5"/>
                     </svg>
                 </span>
                 <span class="brand-text-group">
                     <span class="brand-title">SDU Advisor</span>
-                    <span class="brand-sub">Academic Workspace</span>
+                    <span class="brand-sub">Suleyman Demirel University</span>
                 </span>
             </a>
 
-            <nav class="sidebar-nav">
-                <div class="sidebar-section-label">Workspace</div>
-                <a th:href="@{/dashboard}" class="sidebar-link" th:classappend="${activePage == 'dashboard' ? 'active' : ''}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
-                    <span>Dashboard</span>
-                </a>
-                <a th:href="@{/planner}" class="sidebar-link" th:classappend="${activePage == 'planner' ? 'active' : ''}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="m9 16 2 2 4-4"/></svg>
-                    <span>Course Planner</span>
-                </a>
-                <a th:href="@{/gpa}" class="sidebar-link" th:classappend="${activePage == 'gpa' ? 'active' : ''}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
-                    <span>GPA Planner</span>
-                </a>
-                <a th:href="@{/profile}" class="sidebar-link" th:classappend="${activePage == 'profile' ? 'active' : ''}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></svg>
-                    <span>Transcript</span>
-                </a>
-
-                <div class="sidebar-section-label">Resources</div>
-                <a th:href="@{/faq}" class="sidebar-link" th:classappend="${activePage == 'faq' ? 'active' : ''}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
-                    <span>Academic FAQ</span>
-                </a>
-                <a th:href="@{/settings}" class="sidebar-link" th:classappend="${activePage == 'settings' ? 'active' : ''}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-                    <span>Settings</span>
-                </a>
+            <nav class="topnav-links" aria-label="Workspace Sections">
+                <a th:href="@{/dashboard}" class="topnav-link" th:classappend="${activePage == 'dashboard' ? 'active' : ''}">Dashboard</a>
+                <a th:href="@{/planner}" class="topnav-link" th:classappend="${activePage == 'planner' ? 'active' : ''}">Course Planner</a>
+                <a th:href="@{/gpa}" class="topnav-link" th:classappend="${activePage == 'gpa' ? 'active' : ''}">GPA Planner</a>
+                <a th:href="@{/profile}" class="topnav-link" th:classappend="${activePage == 'profile' ? 'active' : ''}">Transcript</a>
+                <a th:href="@{/faq}" class="topnav-link" th:classappend="${activePage == 'faq' ? 'active' : ''}">FAQ</a>
+                <a th:href="@{/settings}" class="topnav-link" th:classappend="${activePage == 'settings' ? 'active' : ''}">Settings</a>
                 <a th:if="${student != null and (student.effectiveRole.name() == 'ADVISOR' or student.effectiveRole.name() == 'ADMIN')}"
                    th:href="@{/advisor}"
-                   class="sidebar-link"
-                   th:classappend="${activePage == 'advisor' ? 'active' : ''}">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                    <span>Advisor Portal</span>
-                </a>
+                   class="topnav-link"
+                   th:classappend="${activePage == 'advisor' ? 'active' : ''}">Advisor Portal</a>
             </nav>
-        </div>
 
-        <div class="sidebar-footer">
-            <div class="sidebar-user-card" th:if="${student != null}">
-                <span class="user-avatar-badge"
-                      th:text="${#strings.isEmpty(student.name) ? 'S' : #strings.substring(student.name, 0, 1).toUpperCase()}">J</span>
-                <div class="user-meta">
-                    <span class="user-name" th:text="${student.name}">Student</span>
-                    <span class="user-id" th:text="${student.studentId}">240103000</span>
-                </div>
-            </div>
-            <form th:action="@{/logout}" method="post" class="logout-form" th:if="${student != null}">
-                <button type="submit" class="btn-sidebar-logout">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
-                    <span>Log out</span>
+            <div class="topnav-actions">
+                <button type="button" id="topbar-theme-toggle" class="topbar-icon-btn" aria-label="Toggle color theme" title="Toggle Light/Dark Mode">
+                    <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+                    <svg class="icon-sun" style="display:none;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
                 </button>
+
+                <div class="topnav-user-pill" th:if="${student != null}">
+                    <span class="user-avatar-badge"
+                          th:text="${#strings.isEmpty(student.name) ? 'S' : #strings.substring(student.name, 0, 1).toUpperCase()}">J</span>
+                    <div class="user-meta">
+                        <span class="user-name" th:text="${student.name}">Student</span>
+                        <span class="user-id" th:text="${student.studentId}">240103000</span>
+                    </div>
+                </div>
+
+                <form th:action="@{/logout}" method="post" class="logout-form" th:if="${student != null}">
+                    <button type="submit" class="btn-topnav-logout" title="Sign out">Log out</button>
+                </form>
+
+                <button type="button" id="mobile-menu-btn" class="topbar-icon-btn mobile-menu-btn" aria-label="Open navigation menu">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Mobile Navigation Drawer -->
+    <aside id="mobile-nav-drawer" class="mobile-nav-drawer" aria-label="Mobile Navigation">
+        <div class="mobile-drawer-header">
+            <span class="brand-title">SDU Advisor</span>
+            <button type="button" id="mobile-menu-close-btn" class="topbar-icon-btn" aria-label="Close menu">✕</button>
+        </div>
+        <nav class="mobile-drawer-links">
+            <a th:href="@{/dashboard}" class="mobile-nav-link" th:classappend="${activePage == 'dashboard' ? 'active' : ''}">Dashboard</a>
+            <a th:href="@{/planner}" class="mobile-nav-link" th:classappend="${activePage == 'planner' ? 'active' : ''}">Course Planner</a>
+            <a th:href="@{/gpa}" class="mobile-nav-link" th:classappend="${activePage == 'gpa' ? 'active' : ''}">GPA Planner</a>
+            <a th:href="@{/profile}" class="mobile-nav-link" th:classappend="${activePage == 'profile' ? 'active' : ''}">Transcript</a>
+            <a th:href="@{/faq}" class="mobile-nav-link" th:classappend="${activePage == 'faq' ? 'active' : ''}">Academic FAQ</a>
+            <a th:href="@{/settings}" class="mobile-nav-link" th:classappend="${activePage == 'settings' ? 'active' : ''}">Settings</a>
+            <a th:if="${student != null and (student.effectiveRole.name() == 'ADVISOR' or student.effectiveRole.name() == 'ADMIN')}"
+               th:href="@{/advisor}"
+               class="mobile-nav-link"
+               th:classappend="${activePage == 'advisor' ? 'active' : ''}">Advisor Portal</a>
+        </nav>
+        <div class="mobile-drawer-footer" th:if="${student != null}">
+            <div class="mobile-user-summary">
+                <strong th:text="${student.name}">Student</strong>
+                <span class="mono" th:text="${student.studentId}">240103000</span>
+            </div>
+            <form th:action="@{/logout}" method="post" class="logout-form">
+                <button type="submit" class="btn btn-danger-soft btn-sm">Log out</button>
             </form>
         </div>
     </aside>
 </div>
 
-<!-- Sticky Minimal Top-Bar -->
-<header th:fragment="topbar(pageTitle, pageSubtitle)" class="app-topbar">
-    <div class="topbar-left">
-        <button type="button" id="mobile-menu-btn" class="topbar-icon-btn mobile-menu-btn" aria-label="Open navigation menu">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
-        </button>
-        <button type="button" id="sidebar-collapse-btn" class="topbar-icon-btn desktop-collapse-btn" aria-label="Collapse sidebar" title="Toggle sidebar">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
-        </button>
+<!-- Contextual Editorial Page Header -->
+<header th:fragment="topbar(pageTitle, pageSubtitle)" class="app-page-header">
+    <div class="app-page-header-inner">
         <div class="topbar-heading">
             <h1 class="topbar-title" th:text="${pageTitle}">Workspace</h1>
-            <span class="topbar-subtitle" th:if="${pageSubtitle != null}" th:text="${pageSubtitle}">Overview</span>
+            <p class="topbar-subtitle" th:if="${pageSubtitle != null}" th:text="${pageSubtitle}">Overview</p>
         </div>
-    </div>
-
-    <div class="topbar-right">
-        <button type="button" id="topbar-theme-toggle" class="topbar-icon-btn" aria-label="Toggle color theme" title="Toggle Light/Dark Mode">
-            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-            <svg class="icon-sun" style="display:none;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-        </button>
     </div>
 </header>
 

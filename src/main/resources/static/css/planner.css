@@ -38,8 +38,9 @@
 }
 
 .planner-toolbar-title h2 {
-    font-size: 1.04rem;
-    font-weight: 700;
+    font-family: var(--font-serif);
+    font-size: 1.2rem;
+    font-weight: 400;
     color: var(--text-primary);
 }
 
@@ -87,11 +88,11 @@
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    background: var(--brand-soft);
-    color: var(--brand);
-    border: 1px solid var(--brand-border);
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-strong);
     padding: 0.42rem 0.82rem;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     font-size: 0.8rem;
     font-weight: 600;
     font-family: inherit;
@@ -100,9 +101,9 @@
 }
 
 .btn-toggle-drawer:hover, .btn-toggle-drawer.active {
-    background: var(--brand);
-    color: var(--brand-contrast);
-    border-color: var(--brand);
+    background: var(--brand-soft);
+    color: var(--brand);
+    border-color: var(--brand-border);
 }
 
 .catalog-drawer {
@@ -177,8 +178,9 @@
 }
 
 .cart-title {
-    font-size: 1.05rem;
-    font-weight: 700;
+    font-family: var(--font-serif);
+    font-size: 1.18rem;
+    font-weight: 400;
     color: var(--text-primary);
 }
 
@@ -230,21 +232,21 @@
 .btn-enroll-cart {
     display: inline-flex;
     align-items: center;
-    background: var(--success);
-    color: #FFFFFF;
-    border: 1px solid transparent;
+    background: var(--success-soft);
+    color: var(--success);
+    border: 1px solid var(--success-border);
     padding: 0.36rem 0.78rem;
-    border-radius: 7px;
+    border-radius: var(--radius-sm);
     font-size: 0.78rem;
-    font-weight: 700;
+    font-weight: 600;
     font-family: inherit;
     cursor: pointer;
-    transition: transform 140ms var(--ease-spring), opacity 150ms ease;
+    transition: background-color 150ms ease, border-color 150ms ease;
 }
 
 .btn-enroll-cart:hover:not(:disabled) {
-    transform: translateY(-1px);
-    opacity: 0.92;
+    background: rgba(70, 120, 99, 0.16);
+    border-color: var(--success);
 }
 
 .btn-enroll-cart:disabled {
@@ -509,8 +511,8 @@
 }
 
 .btn-cancel-enrolled:hover {
-    background: var(--danger);
-    color: #FFFFFF;
+    background: rgba(161, 77, 92, 0.16);
+    border-color: var(--danger);
 }
 
 .badge-enrolled {
@@ -554,8 +556,8 @@
 }
 
 .btn-pass-enrolled:hover {
-    background: var(--success);
-    color: #FFFFFF;
+    background: rgba(70, 120, 99, 0.16);
+    border-color: var(--success);
 }
 
 .btn-complete-semester {
@@ -571,8 +573,8 @@
 }
 
 .btn-complete-semester:hover {
-    background: var(--success);
-    color: #FFFFFF;
+    background: rgba(70, 120, 99, 0.16);
+    border-color: var(--success);
 }
 
 .draft-presets, .draft-item-actions {
@@ -602,8 +604,9 @@
 }
 
 .catalog-panel h2 {
-    font-size: 1rem;
-    font-weight: 700;
+    font-family: var(--font-serif);
+    font-size: 1.16rem;
+    font-weight: 400;
     color: var(--text-primary);
 }
 
@@ -705,15 +708,15 @@
 }
 
 .filter-chip.active {
-    background: var(--brand);
-    border-color: var(--brand);
-    color: var(--brand-contrast);
+    background: var(--brand-soft);
+    border-color: var(--brand-border);
+    color: var(--brand);
 }
 
 .filter-chip.toggle-chip.active {
-    background: var(--success);
-    border-color: var(--success);
-    color: #FFFFFF;
+    background: var(--success-soft);
+    border-color: var(--success-border);
+    color: var(--success);
 }
 
 .catalog-subfilters {
@@ -830,31 +833,33 @@
 }
 
 .btn-explain {
-    background: var(--ai-gradient);
-    color: #FFFFFF;
-    border: none;
-    padding: 0.26rem 0.48rem;
-    border-radius: 6px;
+    background: var(--brand-soft);
+    color: var(--brand);
+    border: 1px solid var(--brand-border);
+    padding: 0.26rem 0.5rem;
+    border-radius: var(--radius-sm);
     font-size: 0.72rem;
-    font-weight: 700;
-    font-family: inherit;
-    cursor: pointer;
-}
-
-.btn-add {
-    background: var(--brand);
-    color: var(--brand-contrast);
-    border: none;
-    padding: 0.28rem 0.62rem;
-    border-radius: 6px;
-    font-size: 0.74rem;
     font-weight: 600;
     font-family: inherit;
     cursor: pointer;
 }
 
+.btn-add {
+    background: var(--brand-soft);
+    color: var(--brand);
+    border: 1px solid var(--brand-border);
+    padding: 0.28rem 0.62rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.74rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease;
+}
+
 .btn-add:hover {
-    background: var(--brand-hover);
+    background: rgba(75, 107, 154, 0.16);
+    border-color: var(--brand);
 }
 
 .btn-add.btn-retake {
@@ -864,8 +869,8 @@
 }
 
 .btn-add.btn-retake:hover {
-    background: var(--warning);
-    color: #FFFFFF;
+    background: rgba(141, 106, 59, 0.16);
+    border-color: var(--warning);
 }
 
 .badge-in-cart {
@@ -944,21 +949,23 @@
 
 .roadmap-year-group {
     border: 1px solid var(--border-hairline);
-    border-radius: 12px;
-    padding: 0.85rem;
+    border-radius: var(--radius-lg);
+    padding: 1rem;
     background: var(--bg-canvas);
 }
 
 .roadmap-year-header {
-    margin-bottom: 0.65rem;
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid var(--border-hairline);
 }
 
 .roadmap-year-title {
-    font-size: 0.76rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-muted);
+    font-family: var(--font-serif);
+    font-size: 1rem;
+    font-weight: 400;
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
 }
 
 .roadmap-year-cols {
@@ -1181,8 +1188,7 @@
 .course-modal-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.55);
-    backdrop-filter: blur(4px);
+    background: rgba(23, 23, 21, 0.45);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1193,7 +1199,7 @@
 .course-modal-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-strong);
-    border-radius: 16px;
+    border-radius: var(--radius-lg);
     max-width: 680px;
     width: 100%;
     max-height: 90vh;
@@ -1222,8 +1228,9 @@
 }
 
 .detail-modal-title {
-    font-size: 1.1rem;
-    font-weight: 700;
+    font-family: var(--font-serif);
+    font-size: 1.25rem;
+    font-weight: 400;
     color: var(--text-primary);
 }
 

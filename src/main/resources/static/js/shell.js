@@ -3,7 +3,6 @@
     'use strict';
 
     const THEME_KEY = 'advisor_theme';
-    const SIDEBAR_KEY = 'advisor_sidebar_collapsed';
 
     function applyTheme(theme) {
         const next = theme === 'dark' ? 'dark' : 'light';
@@ -90,34 +89,19 @@
         const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
         updateThemeIndicators(currentTheme);
 
-        // Restore desktop sidebar collapsed state
-        try {
-            if (localStorage.getItem(SIDEBAR_KEY) === '1') {
-                document.body.classList.add('sidebar-collapsed');
-            }
-        } catch (e) {}
-
-        const collapseBtn = document.getElementById('sidebar-collapse-btn');
-        if (collapseBtn) {
-            collapseBtn.addEventListener('click', () => {
-                const collapsed = document.body.classList.toggle('sidebar-collapsed');
-                try {
-                    localStorage.setItem(SIDEBAR_KEY, collapsed ? '1' : '0');
-                } catch (e) {}
-            });
-        }
-
-        // Mobile drawer
-        const sidebar = document.getElementById('app-sidebar');
+        // Mobile navigation drawer
+        const mobileDrawer = document.getElementById('mobile-nav-drawer');
         const backdrop = document.getElementById('sidebar-backdrop');
         const mobileBtn = document.getElementById('mobile-menu-btn');
+        const mobileCloseBtn = document.getElementById('mobile-menu-close-btn');
 
         function setMobileMenu(open) {
-            if (sidebar) sidebar.classList.toggle('mobile-open', open);
+            if (mobileDrawer) mobileDrawer.classList.toggle('mobile-open', open);
             if (backdrop) backdrop.classList.toggle('open', open);
         }
 
         if (mobileBtn) mobileBtn.addEventListener('click', () => setMobileMenu(true));
+        if (mobileCloseBtn) mobileCloseBtn.addEventListener('click', () => setMobileMenu(false));
         if (backdrop) backdrop.addEventListener('click', () => setMobileMenu(false));
 
         // Topbar theme toggle

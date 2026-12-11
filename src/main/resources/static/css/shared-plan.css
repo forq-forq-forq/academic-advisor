@@ -30,9 +30,10 @@
 }
 
 .shared-topbar h1 {
-    font-size: 1.5rem;
-    font-weight: 800;
-    letter-spacing: -0.02em;
+    font-family: var(--font-serif);
+    font-size: 1.75rem;
+    font-weight: 400;
+    letter-spacing: -0.015em;
     margin-top: 0.2rem;
 }
 

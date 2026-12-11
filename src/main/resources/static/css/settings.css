@@ -93,36 +93,36 @@
 }
 
 .theme-preview-light {
-    background: #FAFAFB;
-    border: 1px solid #E5E7EB;
+    background: #F9F8F5;
+    border: 1px solid #E6E3DC;
 }
 
 .theme-preview-dark {
-    background: #0B0E14;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: #151514;
+    border: 1px solid rgba(240, 236, 228, 0.14);
 }
 
 .preview-bar {
     width: 45%;
     height: 8px;
-    border-radius: 4px;
-    background: #1E40AF;
+    border-radius: 3px;
+    background: #4B6B9A;
 }
 
 .theme-preview-dark .preview-bar {
-    background: #60A5FA;
+    background: #8DAAD4;
 }
 
 .preview-card {
     flex: 1;
-    border-radius: 6px;
+    border-radius: 4px;
     background: #FFFFFF;
-    border: 1px solid #E5E7EB;
+    border: 1px solid #E6E3DC;
 }
 
 .theme-preview-dark .preview-card {
-    background: #111622;
-    border-color: rgba(255, 255, 255, 0.08);
+    background: #1C1C1A;
+    border-color: rgba(240, 236, 228, 0.10);
 }
 
 .theme-option-meta strong {
@@ -178,9 +178,9 @@
 }
 
 .preset-chip:hover, .preset-chip.active {
-    background: var(--brand);
-    color: var(--brand-contrast);
-    border-color: var(--brand);
+    background: var(--brand-soft);
+    color: var(--brand);
+    border-color: var(--brand-border);
 }
 
 .identity-grid {

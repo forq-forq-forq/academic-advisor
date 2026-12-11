@@ -1,4 +1,4 @@
-/* SDU Academic Advisor Design System — Academic Linear + Bento + AI Split-Glass */
+/* SDU Academic Advisor — Academic Editorial Design System */
 @view-transition {
     navigation: auto;
 }
@@ -6,81 +6,78 @@
 :root {
     color-scheme: light;
     --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    --font-serif: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, 'Times New Roman', serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-    /* Light Surface Palette */
-    --bg-canvas: #FAFAFB;
+    /* Warm Archival Paper Palette — Soft & Calm */
+    --bg-canvas: #F9F8F5;
     --bg-surface: #FFFFFF;
-    --bg-subtle: #F4F5F7;
-    --bg-hover: #EEF1F6;
+    --bg-subtle: #F3F1EC;
+    --bg-hover: #ECE9E2;
     --bg-elevated: #FFFFFF;
 
-    /* 1px Hairline Borders */
-    --border-hairline: #E5E7EB;
-    --border-strong: #CBD5E1;
+    /* Crisp 1px Archival Hairlines */
+    --border-hairline: #E6E3DC;
+    --border-strong: #D3CFC5;
 
-    /* Ink / Typography */
-    --text-primary: #0F172A;
-    --text-secondary: #475569;
-    --text-muted: #64748B;
+    /* Soft Warm Ink */
+    --text-primary: #27272A;
+    --text-secondary: #575652;
+    --text-muted: #84827A;
 
-    /* Deep Royal Sapphire Brand Accent */
-    --brand: #1E40AF;
-    --brand-hover: #1E3A8A;
-    --brand-soft: rgba(30, 64, 175, 0.08);
-    --brand-border: rgba(30, 64, 175, 0.22);
+    /* Pastel Slate-Blue Brand Accent */
+    --brand: #4B6B9A;
+    --brand-hover: #3E5B85;
+    --brand-soft: #EEF2F8;
+    --brand-border: #CDD9EA;
     --brand-contrast: #FFFFFF;
 
-    /* Honors / Gold Accent */
-    --gold: #B45309;
-    --gold-soft: rgba(217, 119, 6, 0.10);
-    --gold-border: rgba(217, 119, 6, 0.28);
+    /* Soft Warm Sand (Honors / Alerts) */
+    --gold: #8D6A3B;
+    --gold-soft: #F7F2E8;
+    --gold-border: #E5D7BC;
 
-    /* AI Gradient (Indigo -> Violet) */
-    --ai-gradient: linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%);
-    --ai-gradient-hover: linear-gradient(135deg, #4338CA 0%, #6D28D9 100%);
-    --ai-soft: rgba(99, 102, 241, 0.08);
-    --ai-border: rgba(99, 102, 241, 0.28);
-    --ai-text: #4F46E5;
+    /* Calm Pastel Advisor Tokens */
+    --ai-gradient: #EEF2F8;
+    --ai-gradient-hover: #E1E9F4;
+    --ai-soft: #EEF2F8;
+    --ai-border: #CDD9EA;
+    --ai-text: #4B6B9A;
 
-    /* Semantic Status Tokens */
-    --success: #047857;
-    --success-soft: rgba(16, 185, 129, 0.10);
-    --success-border: rgba(16, 185, 129, 0.28);
+    /* Soft Pastel Semantic Status Tokens */
+    --success: #467863;
+    --success-soft: #EEF5F1;
+    --success-border: #CBE0D5;
 
-    --warning: #B45309;
-    --warning-soft: rgba(245, 158, 11, 0.11);
-    --warning-border: rgba(245, 158, 11, 0.32);
+    --warning: #8D6A3B;
+    --warning-soft: #F7F2E8;
+    --warning-border: #E5D7BC;
 
-    --danger: #BE123C;
-    --danger-soft: rgba(225, 29, 72, 0.09);
-    --danger-border: rgba(225, 29, 72, 0.28);
+    --danger: #A14D5C;
+    --danger-soft: #F9EFF1;
+    --danger-border: #E8CCD1;
 
-    --info: #1D4ED8;
-    --info-soft: rgba(59, 130, 246, 0.10);
-    --info-border: rgba(59, 130, 246, 0.25);
+    --info: #4B6B9A;
+    --info-soft: #EEF2F8;
+    --info-border: #CDD9EA;
 
-    /* Elevation & Radii */
-    --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-    --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06);
-    --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.09);
-    --shadow-lg: 0 20px 44px rgba(15, 23, 42, 0.14);
-    --radius-sm: 6px;
-    --radius-md: 10px;
-    --radius-lg: 14px;
-    --radius-xl: 18px;
+    /* Architectural Shadows & Tight Radii */
+    --shadow-xs: 0 1px 2px rgba(23, 23, 21, 0.04);
+    --shadow-sm: 0 2px 6px rgba(23, 23, 21, 0.06);
+    --shadow-md: 0 8px 20px rgba(23, 23, 21, 0.08);
+    --shadow-lg: 0 16px 36px rgba(23, 23, 21, 0.12);
+    --radius-sm: 4px;
+    --radius-md: 6px;
+    --radius-lg: 8px;
+    --radius-xl: 10px;
 
     /* Motion */
     --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 
-    /* Apple Liquid Glass Tokens */
-    --glass-bg: rgba(255, 255, 255, 0.72);
-    --glass-bg-elevated: rgba(255, 255, 255, 0.86);
-    --glass-border: rgba(255, 255, 255, 0.65);
-    --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 0 rgba(15, 23, 42, 0.04);
-    --glass-blur: blur(24px) saturate(185%);
-    --spotlight-color: rgba(30, 64, 175, 0.075);
-    --ai-iridescent: linear-gradient(135deg, #4F46E5 0%, #7C3AED 45%, #06B6D4 100%);
+    /* Solid Paper Surface Aliases (no blur / glassmorphism) */
+    --glass-bg: var(--bg-surface);
+    --glass-bg-elevated: var(--bg-surface);
+    --glass-border: var(--border-hairline);
 
     /* Legacy variable aliases */
     --sdu-bg: var(--bg-canvas);
@@ -98,61 +95,60 @@
 [data-theme="dark"] {
     color-scheme: dark;
 
-    --bg-canvas: #0B0E14;
-    --bg-surface: #111622;
-    --bg-subtle: #171E2E;
-    --bg-hover: #1E273B;
-    --bg-elevated: #161D2C;
+    /* Soft Warm Charcoal */
+    --bg-canvas: #151514;
+    --bg-surface: #1C1C1A;
+    --bg-subtle: #242320;
+    --bg-hover: #2C2B27;
+    --bg-elevated: #23221F;
 
-    --border-hairline: rgba(255, 255, 255, 0.08);
-    --border-strong: rgba(255, 255, 255, 0.16);
+    --border-hairline: rgba(240, 236, 228, 0.10);
+    --border-strong: rgba(240, 236, 228, 0.20);
 
-    --text-primary: #F1F5F9;
-    --text-secondary: #CBD5E1;
-    --text-muted: #94A3B8;
+    --text-primary: #EAE7E1;
+    --text-secondary: #BAB6AE;
+    --text-muted: #8C887F;
 
-    --brand: #60A5FA;
-    --brand-hover: #3B82F6;
-    --brand-soft: rgba(96, 165, 250, 0.14);
-    --brand-border: rgba(96, 165, 250, 0.30);
-    --brand-contrast: #090E1A;
+    --brand: #8DAAD4;
+    --brand-hover: #A1BCE0;
+    --brand-soft: rgba(141, 170, 212, 0.13);
+    --brand-border: rgba(141, 170, 212, 0.28);
+    --brand-contrast: #121721;
 
-    --gold: #FBBF24;
-    --gold-soft: rgba(251, 191, 36, 0.12);
-    --gold-border: rgba(251, 191, 36, 0.30);
+    --gold: #CFAF7D;
+    --gold-soft: rgba(207, 175, 125, 0.12);
+    --gold-border: rgba(207, 175, 125, 0.28);
 
-    --ai-gradient: linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%);
-    --ai-gradient-hover: linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%);
-    --ai-soft: rgba(129, 140, 248, 0.14);
-    --ai-border: rgba(129, 140, 248, 0.34);
-    --ai-text: #A5B4FC;
+    --ai-gradient: rgba(141, 170, 212, 0.15);
+    --ai-gradient-hover: rgba(141, 170, 212, 0.24);
+    --ai-soft: rgba(141, 170, 212, 0.13);
+    --ai-border: rgba(141, 170, 212, 0.28);
+    --ai-text: #A8C0E2;
 
-    --success: #34D399;
-    --success-soft: rgba(52, 211, 153, 0.12);
-    --success-border: rgba(52, 211, 153, 0.28);
+    --success: #82B39C;
+    --success-soft: rgba(130, 179, 156, 0.12);
+    --success-border: rgba(130, 179, 156, 0.28);
 
-    --warning: #FBBF24;
-    --warning-soft: rgba(251, 191, 36, 0.12);
-    --warning-border: rgba(251, 191, 36, 0.28);
+    --warning: #CFAF7D;
+    --warning-soft: rgba(207, 175, 125, 0.12);
+    --warning-border: rgba(207, 175, 125, 0.28);
 
-    --danger: #FB7185;
-    --danger-soft: rgba(251, 113, 133, 0.13);
-    --danger-border: rgba(251, 113, 133, 0.30);
+    --danger: #D68A96;
+    --danger-soft: rgba(214, 138, 150, 0.13);
+    --danger-border: rgba(214, 138, 150, 0.28);
 
-    --info: #60A5FA;
-    --info-soft: rgba(96, 165, 250, 0.14);
-    --info-border: rgba(96, 165, 250, 0.30);
+    --info: #8DAAD4;
+    --info-soft: rgba(141, 170, 212, 0.13);
+    --info-border: rgba(141, 170, 212, 0.28);
 
-    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
-    --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.35);
-    --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.48);
-    --shadow-lg: 0 24px 52px rgba(0, 0, 0, 0.62);
+    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.32);
+    --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.38);
+    --shadow-md: 0 10px 24px rgba(0, 0, 0, 0.48);
+    --shadow-lg: 0 20px 44px rgba(0, 0, 0, 0.60);
 
-    --glass-bg: rgba(17, 22, 34, 0.72);
-    --glass-bg-elevated: rgba(22, 29, 44, 0.86);
-    --glass-border: rgba(255, 255, 255, 0.11);
-    --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.32);
-    --spotlight-color: rgba(96, 165, 250, 0.11);
+    --glass-bg: var(--bg-surface);
+    --glass-bg-elevated: var(--bg-elevated);
+    --glass-border: var(--border-hairline);
 }
 
 *, *::before, *::after {
@@ -169,32 +165,16 @@ body {
     font-family: var(--font-sans);
     background: var(--bg-canvas);
     color: var(--text-primary);
-    line-height: 1.5;
+    line-height: 1.52;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     position: relative;
     overflow-x: hidden;
-    transition: background-color 220ms var(--ease-spring), color 220ms var(--ease-spring);
+    transition: background-color 180ms ease, color 180ms ease;
 }
 
-/* Ambient Atmospheric Canvas Mesh */
-body::before {
-    content: "";
-    position: fixed;
-    inset: -15% -10%;
-    pointer-events: none;
-    z-index: 0;
-    background:
-        radial-gradient(620px circle at 12% 10%, rgba(37, 99, 235, 0.08), transparent 62%),
-        radial-gradient(540px circle at 88% 18%, rgba(124, 58, 237, 0.06), transparent 60%),
-        radial-gradient(500px circle at 75% 88%, rgba(6, 182, 212, 0.05), transparent 60%);
-}
-
-[data-theme="dark"] body::before {
-    background:
-        radial-gradient(660px circle at 12% 10%, rgba(59, 130, 246, 0.14), transparent 62%),
-        radial-gradient(580px circle at 86% 20%, rgba(139, 92, 246, 0.12), transparent 62%),
-        radial-gradient(520px circle at 75% 88%, rgba(14, 165, 233, 0.09), transparent 60%);
+.serif, .editorial-title {
+    font-family: var(--font-serif);
 }
 
 .mono, .course-code, code {
@@ -205,65 +185,46 @@ body::before {
     font-variant-numeric: tabular-nums;
 }
 
-/* Shared Apple Liquid Glass Card / Panel Primitive + Cursor Spotlight */
+/* Archival Paper Sheet Primitive */
 .linear-card, .panel {
     position: relative;
-    background: var(--glass-bg);
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
+    background: var(--bg-surface);
     border: 1px solid var(--border-hairline);
     border-radius: var(--radius-lg);
-    box-shadow: var(--glass-specular), var(--shadow-xs);
-    padding: 1.25rem;
-    transition: border-color 200ms var(--ease-spring), box-shadow 220ms var(--ease-spring), transform 220ms var(--ease-spring), background-color 220ms var(--ease-spring);
+    box-shadow: var(--shadow-xs);
+    padding: 1.35rem 1.4rem;
+    transition: border-color 160ms ease, box-shadow 180ms ease, background-color 180ms ease;
 }
 
-.linear-card::after, .panel::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    pointer-events: none;
-    opacity: 0;
-    background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 50%), var(--spotlight-color), transparent 68%);
-    transition: opacity 220ms ease;
-}
-
-.linear-card:hover::after, .panel:hover::after {
-    opacity: 1;
-}
-
-/* Staggered Blur-In Reveal */
-@keyframes glassReveal {
+/* Calm Editorial Reveal */
+@keyframes editorialReveal {
     from {
         opacity: 0;
-        transform: translateY(10px) scale(0.99);
-        filter: blur(5px);
+        transform: translateY(6px);
     }
     to {
         opacity: 1;
-        transform: translateY(0) scale(1);
-        filter: blur(0);
+        transform: translateY(0);
     }
 }
 
 .stagger-in {
-    animation: glassReveal 420ms var(--ease-spring) backwards;
+    animation: editorialReveal 280ms var(--ease-spring) backwards;
 }
 
-.stagger-in:nth-child(2) { animation-delay: 45ms; }
-.stagger-in:nth-child(3) { animation-delay: 90ms; }
-.stagger-in:nth-child(4) { animation-delay: 135ms; }
-.stagger-in:nth-child(5) { animation-delay: 180ms; }
-.stagger-in:nth-child(6) { animation-delay: 225ms; }
+.stagger-in:nth-child(2) { animation-delay: 35ms; }
+.stagger-in:nth-child(3) { animation-delay: 70ms; }
+.stagger-in:nth-child(4) { animation-delay: 105ms; }
+.stagger-in:nth-child(5) { animation-delay: 140ms; }
+.stagger-in:nth-child(6) { animation-delay: 175ms; }
 
-/* Apple Segmented Control with Sliding Glass Pill */
+/* Architectural Segmented Control */
 .segmented-control {
     position: relative;
     display: inline-flex;
     align-items: center;
     padding: 3px;
-    border-radius: 11px;
+    border-radius: var(--radius-md);
     background: var(--bg-subtle);
     border: 1px solid var(--border-hairline);
     gap: 2px;
@@ -274,11 +235,11 @@ body::before {
     top: 3px;
     left: 3px;
     height: calc(100% - 6px);
-    border-radius: 8px;
-    background: var(--glass-bg-elevated);
+    border-radius: var(--radius-sm);
+    background: var(--bg-surface);
     border: 1px solid var(--border-hairline);
     box-shadow: var(--shadow-xs);
-    transition: transform 240ms var(--ease-spring), width 240ms var(--ease-spring);
+    transition: transform 200ms var(--ease-spring), width 200ms var(--ease-spring);
     pointer-events: none;
     z-index: 0;
 }
@@ -292,10 +253,10 @@ body::before {
     font-family: inherit;
     font-size: 0.79rem;
     font-weight: 600;
-    padding: 0.36rem 0.78rem;
-    border-radius: 8px;
+    padding: 0.36rem 0.82rem;
+    border-radius: var(--radius-sm);
     cursor: pointer;
-    transition: color 180ms ease;
+    transition: color 160ms ease;
     white-space: nowrap;
 }
 
@@ -303,12 +264,12 @@ body::before {
     color: var(--text-primary);
 }
 
-/* iOS Toggle Switch */
+/* Tactile Toggle Switch */
 .ios-switch {
     position: relative;
     display: inline-block;
     width: 44px;
-    height: 26px;
+    height: 25px;
     flex-shrink: 0;
 }
 
@@ -324,20 +285,20 @@ body::before {
     cursor: pointer;
     background: var(--border-strong);
     border-radius: 9999px;
-    transition: background-color 220ms var(--ease-spring);
+    transition: background-color 200ms var(--ease-spring);
 }
 
 .ios-switch-slider::before {
     content: "";
     position: absolute;
-    width: 20px;
-    height: 20px;
+    width: 19px;
+    height: 19px;
     left: 3px;
     top: 3px;
     border-radius: 50%;
     background: #FFFFFF;
-    box-shadow: 0 2px 5px rgba(15, 23, 42, 0.25);
-    transition: transform 220ms var(--ease-spring);
+    box-shadow: 0 1px 3px rgba(23, 23, 21, 0.22);
+    transition: transform 200ms var(--ease-spring);
 }
 
 .ios-switch input:checked + .ios-switch-slider {
@@ -345,13 +306,15 @@ body::before {
 }
 
 .ios-switch input:checked + .ios-switch-slider::before {
-    transform: translateX(18px);
+    transform: translateX(19px);
 }
 
+/* Editorial Serif Section Header inside Sheets */
 .panel-title {
-    font-size: 1rem;
-    font-weight: 650;
-    letter-spacing: -0.015em;
+    font-family: var(--font-serif);
+    font-size: 1.18rem;
+    font-weight: 400;
+    letter-spacing: -0.01em;
     color: var(--text-primary);
     display: flex;
     align-items: center;
@@ -365,13 +328,13 @@ body::before {
 .panel-title-group {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.55rem;
 }
 
 .panel-title svg {
-    width: 18px;
-    height: 18px;
-    color: var(--brand);
+    width: 17px;
+    height: 17px;
+    color: var(--text-muted);
     flex-shrink: 0;
 }
 
@@ -382,7 +345,7 @@ body::before {
     color: var(--text-primary);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-sm);
-    transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
 
 .form-control:focus, input[type="text"]:focus, input[type="email"]:focus, input[type="password"]:focus, select:focus, textarea:focus {
@@ -397,24 +360,24 @@ body::before {
     align-items: center;
     justify-content: center;
     gap: 0.45rem;
-    padding: 0.5rem 0.9rem;
+    padding: 0.5rem 0.92rem;
     border-radius: var(--radius-sm);
-    font-size: 0.84rem;
+    font-size: 0.83rem;
     font-weight: 600;
     font-family: inherit;
     text-decoration: none;
     cursor: pointer;
     border: 1px solid transparent;
-    transition: transform 140ms var(--ease-spring), background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, color 160ms ease;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease;
     white-space: nowrap;
 }
 
 .btn:active:not(:disabled) {
-    transform: scale(0.98);
+    transform: translateY(1px);
 }
 
 .btn:disabled {
-    opacity: 0.5;
+    opacity: 0.48;
     cursor: not-allowed;
 }
 
@@ -425,31 +388,29 @@ body::before {
 
 .btn-brand:hover:not(:disabled) {
     background: var(--brand-hover);
-    transform: translateY(-1px);
-    box-shadow: var(--shadow-sm);
 }
 
 .btn-secondary {
     background: var(--bg-surface);
     color: var(--text-primary);
-    border-color: var(--border-hairline);
+    border-color: var(--border-strong);
 }
 
 .btn-secondary:hover:not(:disabled) {
     background: var(--bg-subtle);
-    border-color: var(--border-strong);
+    border-color: var(--text-muted);
 }
 
+/* Calm Pastel Powder-Blue Advisor Action Button */
 .btn-ai {
     background: var(--ai-gradient);
-    color: #FFFFFF;
-    box-shadow: 0 2px 10px rgba(99, 102, 241, 0.25);
+    color: var(--ai-text);
+    border-color: var(--ai-border);
 }
 
 .btn-ai:hover:not(:disabled) {
     background: var(--ai-gradient-hover);
-    transform: translateY(-1px);
-    box-shadow: 0 6px 16px rgba(99, 102, 241, 0.34);
+    border-color: var(--brand);
 }
 
 .btn-danger-soft {
@@ -459,25 +420,26 @@ body::before {
 }
 
 .btn-danger-soft:hover:not(:disabled) {
-    background: var(--danger);
-    color: #FFFFFF;
+    background: rgba(161, 77, 92, 0.15);
+    border-color: var(--danger);
 }
 
 .ai-pill-badge {
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
-    padding: 0.16rem 0.5rem;
-    border-radius: 9999px;
+    padding: 0.14rem 0.48rem;
+    border-radius: var(--radius-sm);
     font-size: 0.68rem;
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
-    background: var(--ai-gradient);
-    color: #FFFFFF;
+    background: var(--brand-soft);
+    color: var(--brand);
+    border: 1px solid var(--brand-border);
 }
 
-/* Shimmer Skeleton */
+/* Clean Editorial Loading Skeleton */
 @keyframes shimmerSlide {
     0% { background-position: -200% 0; }
     100% { background-position: 200% 0; }
@@ -485,7 +447,7 @@ body::before {
 
 .skeleton-line {
     height: 11px;
-    border-radius: 6px;
+    border-radius: 4px;
     background: linear-gradient(90deg, var(--bg-subtle) 25%, var(--bg-hover) 50%, var(--bg-subtle) 75%);
     background-size: 200% 100%;
     animation: shimmerSlide 1.4s infinite linear;

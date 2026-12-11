@@ -8,8 +8,9 @@
 }
 
 .faq-header h2 {
-    font-size: 1.25rem;
-    font-weight: 700;
+    font-family: var(--font-serif);
+    font-size: 1.38rem;
+    font-weight: 400;
     color: var(--text-primary);
 }
 
@@ -48,14 +49,14 @@
 }
 
 .category-title {
-    margin-bottom: 0.6rem;
-    color: var(--brand);
-    font-size: 0.88rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    margin-bottom: 0.65rem;
+    color: var(--text-primary);
+    font-family: var(--font-serif);
+    font-size: 1.1rem;
+    font-weight: 400;
+    letter-spacing: -0.01em;
     border-bottom: 1px solid var(--border-hairline);
-    padding-bottom: 0.4rem;
+    padding-bottom: 0.45rem;
 }
 
 .accordion {
@@ -144,20 +145,19 @@
 
 .btn-ask-ai-faq {
     align-self: flex-start;
-    background: var(--ai-gradient);
-    color: #FFFFFF;
-    border: none;
-    border-radius: 7px;
-    padding: 0.34rem 0.75rem;
+    background: var(--brand-soft);
+    color: var(--brand);
+    border: 1px solid var(--brand-border);
+    border-radius: var(--radius-sm);
+    padding: 0.34rem 0.78rem;
     font-size: 0.76rem;
     font-weight: 600;
     font-family: inherit;
     cursor: pointer;
-    box-shadow: 0 2px 8px rgba(99, 102, 241, 0.25);
-    transition: transform 140ms var(--ease-spring), opacity 150ms ease;
+    transition: background-color 150ms ease, border-color 150ms ease;
 }
 
 .btn-ask-ai-faq:hover {
-    transform: translateY(-1px);
-    background: var(--ai-gradient-hover);
+    background: rgba(75, 107, 154, 0.15);
+    border-color: var(--brand);
 }
