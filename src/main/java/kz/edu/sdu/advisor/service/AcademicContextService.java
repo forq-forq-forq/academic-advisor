@@ -56,6 +56,19 @@ public class AcademicContextService {
         if (student == null) {
             return userMessage;
         }
+        String systemContext = buildSystemContext(student, currentPage, runtimeContext, recommendations);
+        return systemContext + "\n=== STUDENT QUESTION ===\n" + userMessage;
+    }
+
+    @Transactional(readOnly = true)
+    public String buildSystemContext(
+            Student student,
+            String currentPage,
+            String runtimeContext,
+            List<CourseRecommendationDto> recommendations) {
+        if (student == null) {
+            return "";
+        }
 
         List<CompletedCourseDto> completedCourses = courseCompletionRepository.findForStudent(student.getId())
                 .stream()
@@ -95,30 +108,35 @@ public class AcademicContextService {
                         Collectors.mapping(p -> p.getPrerequisiteCourse().getCode(), Collectors.toList())
                 ));
 
-        List<String> eligibleNextCourses = allCourses.stream()
-                .filter(c -> !completedCodes.contains(c.getCode())
-                        && !inCartCodes.contains(c.getCode())
-                        && !enrolledCodes.contains(c.getCode()))
-                .filter(c -> {
-                    List<String> reqs = prereqsByCourseId.getOrDefault(c.getId(), List.of());
-                    return completedCodes.containsAll(reqs);
-                })
-                .map(c -> {
-                    CurriculumCourse cc = curriculumByCourseId.get(c.getId());
-                    String type = cc != null ? cc.getCourseType() : "ELECTIVE";
-                    int diff = c.getDifficulty() != null ? c.getDifficulty() : 3;
-                    return String.format("%s (%s, %d ECTS, %s, difficulty %d/5)",
-                            c.getCode(), c.getName(), c.getCredits(), type, diff);
-                })
-                .toList();
+        boolean hasValidatedRecommendations = recommendations != null && !recommendations.isEmpty();
+
+        List<String> eligibleNextCourses = hasValidatedRecommendations
+                ? List.of()
+                : allCourses.stream()
+                        .filter(c -> !completedCodes.contains(c.getCode())
+                                && !inCartCodes.contains(c.getCode())
+                                && !enrolledCodes.contains(c.getCode()))
+                        .filter(c -> {
+                            List<String> reqs = prereqsByCourseId.getOrDefault(c.getId(), List.of());
+                            return completedCodes.containsAll(reqs);
+                        })
+                        .map(c -> {
+                            CurriculumCourse cc = curriculumByCourseId.get(c.getId());
+                            String type = cc != null ? cc.getCourseType() : "ELECTIVE";
+                            int diff = c.getDifficulty() != null ? c.getDifficulty() : 3;
+                            return String.format("%s (%s, %d ECTS, %s, difficulty %d/5)",
+                                    c.getCode(), c.getName(), c.getCredits(), type, diff);
+                        })
+                        .toList();
 
         StringBuilder sb = new StringBuilder();
         sb.append("You are a friendly, helpful AI Academic Advisor Copilot for SDU University (SITAM — Information Systems BSc.).\n");
         sb.append("Guidelines:\n");
-        sb.append("1. Always reply in the SAME language the student used in their question (e.g. Russian if they wrote in Russian, English if in English).\n");
+        sb.append("1. ALWAYS reply strictly in English. Never use Russian, Kazakh, or any other language, even if the student writes in another language or any course title contains non-English text.\n");
         sb.append("2. Answer the student's specific question directly and conversationally using clean Markdown formatting.\n");
         sb.append("3. Do NOT output a full semester plan or list of courses unless the student explicitly asks you to build a semester plan or recommend courses.\n");
-        sb.append("4. Use the student's academic profile below as background reference when relevant.\n\n");
+        sb.append("4. Use the student's academic profile below as background reference when relevant.\n");
+        sb.append("5. In multi-turn conversations, never repeat greetings like 'Hello' or re-introduce yourself after the first turn — answer follow-up questions directly using prior chat context.\n\n");
         sb.append("=== STUDENT ACADEMIC PROFILE ===\n");
         sb.append("- Name: ").append(student.getName()).append(" (ID: ").append(student.getStudentId()).append(")\n");
         sb.append("- Major: ").append(standing.majorName()).append(" (Faculty: ").append(standing.facultyName()).append(")\n");
@@ -173,17 +191,19 @@ public class AcademicContextService {
             sb.append(String.format(java.util.Locale.US, "- Average Cart Difficulty: %.1f / 5.0%n", totalDiff / cart.items().size()));
         }
 
-        sb.append("\n=== ELIGIBLE NEXT COURSES (Prerequisites Met) ===\n");
-        if (eligibleNextCourses.isEmpty()) {
-            sb.append("No additional eligible courses found.\n");
-        } else {
-            eligibleNextCourses.forEach(line -> sb.append("- ").append(line).append("\n"));
+        if (!hasValidatedRecommendations) {
+            sb.append("\n=== ELIGIBLE NEXT COURSES (Prerequisites Met) ===\n");
+            if (eligibleNextCourses.isEmpty()) {
+                sb.append("No additional eligible courses found.\n");
+            } else {
+                eligibleNextCourses.forEach(line -> sb.append("- ").append(line).append("\n"));
+            }
         }
 
-        if (recommendations != null && !recommendations.isEmpty()) {
+        if (hasValidatedRecommendations) {
             sb.append("\n=== VALIDATED RECOMMENDED COURSES (Render-synced Action Cards) ===\n");
             sb.append("The UI will render interactive 'Add to Cart' cards for ONLY the exact courses below. ");
-            sb.append("Explain these exact courses and why they fit the student's degree & career goal, without inventing different courses:\n");
+            sb.append("Explain these exact courses in English and why they fit the student's degree & career goal, without inventing different courses:\n");
             for (CourseRecommendationDto rec : recommendations) {
                 sb.append("- ").append(rec.code()).append(" (").append(rec.name()).append(", ")
                   .append(rec.credits()).append(" ECTS, ").append(rec.courseType())
@@ -196,9 +216,6 @@ public class AcademicContextService {
         sb.append("- Scholarship retention: GPA >= 3.00 with no failing grades.\n");
         sb.append("- Retakes: Up to 2 retakes per course; highest grade replaces previous in GPA.\n");
         sb.append("- Workload: Light < 15 ECTS, Balanced 15-30 ECTS, Overload > 30 ECTS (max 40 ECTS).\n");
-
-        sb.append("\n=== STUDENT QUESTION ===\n");
-        sb.append(userMessage);
 
         return sb.toString();
     }

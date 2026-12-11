@@ -58,6 +58,14 @@ class AcademicContextServiceTest {
         assertTrue(prompt.contains("CSS215 (Introduction to Algorithms, 5 ECTS)"));
         assertTrue(prompt.contains("INF202 (Database Management Systems 1, 5 ECTS, difficulty 3/5)"));
         assertTrue(prompt.contains("Average Cart Difficulty: 3.0 / 5.0"));
+        assertTrue(prompt.contains("ALWAYS reply strictly in English"));
         assertTrue(prompt.contains("What courses should I take next?"));
+
+        String planContext = academicContextService.buildSystemContext(
+                student, "/planner", null, java.util.List.of(
+                        new kz.edu.sdu.advisor.model.dto.CourseRecommendationDto(
+                                inf202.getId(), "INF202", "Database Management Systems 1", 5, 3, "CORE", "Core course", true)));
+        assertFalse(planContext.contains("=== ELIGIBLE NEXT COURSES ==="));
+        assertTrue(planContext.contains("=== VALIDATED RECOMMENDED COURSES"));
     }
 }

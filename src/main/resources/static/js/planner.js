@@ -26,14 +26,6 @@ function renderCart(cart) {
     bar.style.width = pct + '%';
     bar.className = 'progress-bar bar-' + cart.workloadColor;
 
-    currentFormattedCodes = cart.formattedCodes !== undefined && cart.formattedCodes !== null
-        ? cart.formattedCodes
-        : (cart.items ? cart.items.map(i => i.code).join(', ') : '');
-    const copyBtn = document.getElementById('btn-copy-codes');
-    if (copyBtn) {
-        copyBtn.disabled = cart.empty || !currentFormattedCodes;
-        copyBtn.setAttribute('data-codes', currentFormattedCodes);
-    }
     const enrollBtn = document.getElementById('btn-enroll-cart');
     if (enrollBtn) {
         enrollBtn.disabled = cart.empty || !cart.items || cart.items.length === 0;
@@ -64,13 +56,17 @@ function renderCart(cart) {
         const isCompleted = item.getAttribute('data-completed') === 'true';
         const existingBtn = item.querySelector('.btn-add');
         const existingCartBadge = item.querySelector('.badge-in-cart');
-        if (!isEnrolled && !isCompleted) {
+        if (!isEnrolled) {
             if (inCartIds.has(String(itemCourseId))) {
                 if (existingBtn) {
                     existingBtn.outerHTML = '<span class="badge-in-cart">In Cart</span>';
                 }
             } else if (existingCartBadge) {
-                existingCartBadge.outerHTML = `<button type="button" class="btn-add" data-course-id="${itemCourseId}" onclick="addCourse(${itemCourseId})">+ Add</button>`;
+                if (isCompleted) {
+                    existingCartBadge.outerHTML = `<button type="button" class="btn-add btn-retake" data-course-id="${itemCourseId}" onclick="addCourse(${itemCourseId})" title="Retake this completed course to improve your grade">Retake</button>`;
+                } else {
+                    existingCartBadge.outerHTML = `<button type="button" class="btn-add" data-course-id="${itemCourseId}" onclick="addCourse(${itemCourseId})">+ Add</button>`;
+                }
             }
         }
     });
@@ -93,12 +89,14 @@ function renderCart(cart) {
             li.className = 'cart-item';
             li.id = 'cart-item-' + item.courseId;
             const creditsText = (item.credits !== null && item.credits !== undefined ? item.credits : 0) + ' ECTS';
+            const retakeBadge = item.retake ? '<span class="badge-retake">Retake</span>' : '';
 
             li.innerHTML = `
                 <div class="item-info">
                     <div class="item-code-credits">
                         <span class="course-code mono">${escapeHtml(item.code)}</span>
                         <span class="credit-tag tabular-nums">${creditsText}</span>
+                        ${retakeBadge}
                     </div>
                     <span class="course-name">${escapeHtml(item.name)}</span>
                 </div>
@@ -110,55 +108,6 @@ function renderCart(cart) {
             `;
             list.appendChild(li);
         });
-    }
-}
-
-function copyCartCodes() {
-    const btn = document.getElementById('btn-copy-codes');
-    const textToCopy = currentFormattedCodes || (btn ? btn.getAttribute('data-codes') : '');
-
-    if (!textToCopy || textToCopy.trim() === '') {
-        showAlert('Your cart is empty. There are no course codes to copy.');
-        return;
-    }
-
-    const onSuccess = () => {
-        if (btn) {
-            const originalHtml = btn.innerHTML;
-            btn.innerHTML = 'Copied ✓';
-            btn.classList.add('copied');
-            setTimeout(() => {
-                btn.innerHTML = originalHtml;
-                btn.classList.remove('copied');
-            }, 2000);
-        }
-        if (window.showToast) window.showToast('Course codes copied to clipboard.', 'success');
-    };
-
-    if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(textToCopy)
-            .then(onSuccess)
-            .catch(() => fallbackCopy(textToCopy, onSuccess));
-    } else {
-        fallbackCopy(textToCopy, onSuccess);
-    }
-}
-
-function fallbackCopy(text, callback) {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.style.position = 'fixed';
-    textarea.style.left = '-999999px';
-    document.body.appendChild(textarea);
-    textarea.focus();
-    textarea.select();
-    try {
-        document.execCommand('copy');
-        if (callback) callback();
-    } catch (err) {
-        showAlert('Could not copy automatically. Course codes: ' + text);
-    } finally {
-        document.body.removeChild(textarea);
     }
 }
 
@@ -236,6 +185,7 @@ function renderEnrolledCourses(enrolledCourses, enrolledCredits) {
     const emptyEl = document.getElementById('planner-enrolled-empty');
     const creditsPill = document.getElementById('planner-enrolled-credits');
     const returnBtn = document.getElementById('btn-return-to-cart');
+    const completeSemBtn = document.getElementById('btn-complete-semester');
 
     const courses = Array.isArray(enrolledCourses) ? enrolledCourses : [];
     const totalCr = enrolledCredits !== undefined
@@ -244,6 +194,7 @@ function renderEnrolledCourses(enrolledCourses, enrolledCredits) {
 
     if (creditsPill) creditsPill.textContent = totalCr + ' ECTS';
     if (returnBtn) returnBtn.style.display = courses.length > 0 ? 'inline-flex' : 'none';
+    if (completeSemBtn) completeSemBtn.style.display = courses.length > 0 ? 'inline-flex' : 'none';
 
     if (courses.length === 0) {
         if (emptyEl) emptyEl.style.display = 'block';
@@ -260,21 +211,36 @@ function renderEnrolledCourses(enrolledCourses, enrolledCredits) {
                 const li = document.createElement('li');
                 li.className = 'cart-item';
                 li.id = 'enrolled-item-' + c.id;
+                li.setAttribute('data-course-id', String(c.id));
+                li.setAttribute('data-course-code', c.code || '');
+                li.setAttribute('data-course-name', c.name || '');
+                li.setAttribute('data-credits', String(c.credits || 0));
                 const crText = c.formattedCredits || ((c.credits || 0) + ' ECTS');
+                const retakeBadge = c.retake ? '<span class="badge-retake">Retake</span>' : '';
                 li.innerHTML = `
                     <div class="item-info">
                         <div class="item-code-credits">
                             <span class="course-code mono">${escapeHtml(c.code)}</span>
                             <span class="credit-tag tabular-nums">${escapeHtml(crText)}</span>
                             <span class="badge-enrolled">Enrolled</span>
+                            ${retakeBadge}
                         </div>
                         <span class="course-name">${escapeHtml(c.name)}</span>
                     </div>
-                    <button type="button"
-                            class="btn-cancel-enrolled"
-                            data-course-id="${c.id}"
-                            onclick="cancelEnrolledCourse(${c.id})"
-                            title="Drop enrolled course">Drop</button>
+                    <div class="enrolled-actions-group">
+                        <button type="button"
+                                class="btn-pass-enrolled"
+                                data-course-id="${c.id}"
+                                data-course-code="${escapeHtml(c.code)}"
+                                data-course-name="${escapeHtml(c.name)}"
+                                onclick="openPassCourseModal(this.getAttribute('data-course-id'), this.getAttribute('data-course-code'), this.getAttribute('data-course-name'))"
+                                title="Complete this course and record grade">Pass</button>
+                        <button type="button"
+                                class="btn-cancel-enrolled"
+                                data-course-id="${c.id}"
+                                onclick="cancelEnrolledCourse(${c.id})"
+                                title="Drop enrolled course">Drop</button>
+                    </div>
                 `;
                 listEl.appendChild(li);
             });
@@ -320,7 +286,7 @@ function renderEnrolledCourses(enrolledCourses, enrolledCredits) {
             }
         } else if (cancelBtn) {
             if (isCompleted) {
-                cancelBtn.remove();
+                cancelBtn.outerHTML = `<button type="button" class="btn-add btn-retake" data-course-id="${itemCourseId}" onclick="addCourse(${itemCourseId})" title="Retake this completed course to improve your grade">Retake</button>`;
             } else {
                 cancelBtn.outerHTML = `<button type="button" class="btn-add" data-course-id="${itemCourseId}" onclick="addCourse(${itemCourseId})">+ Add</button>`;
             }
@@ -641,6 +607,32 @@ function renderCourseDetailModal(detail) {
         }
     }
 
+    const syllabusSec = document.getElementById('detail-syllabus-section');
+    const syllabusCard = document.getElementById('detail-syllabus-card');
+    if (syllabusSec && syllabusCard) {
+        const si = detail.syllabusInsight;
+        if (si) {
+            const stackHtml = (si.techStack || [])
+                .map(s => `<span class="detail-chain-pill">${escapeHtml(s)}</span>`)
+                .join('');
+            syllabusCard.innerHTML = `
+                <div class="detail-syllabus-metrics">
+                    <span><strong>~${si.estimatedWeeklyHours}h</strong>/wk</span>
+                    <span><strong>${si.estimatedDifficulty}/5</strong> AI Difficulty</span>
+                    <span><strong>${si.careerRelevanceScore}%</strong> Career Fit</span>
+                    <span class="detail-syllabus-file">${escapeHtml(si.fileName || '')}</span>
+                </div>
+                ${stackHtml ? `<div class="detail-chain-list">${stackHtml}</div>` : ''}
+                <p class="detail-description"><strong>Workload:</strong> ${escapeHtml(si.workloadSummary || '')}</p>
+                <p class="detail-description"><strong>Career Fit:</strong> ${escapeHtml(si.careerFitSummary || '')}</p>
+            `;
+            syllabusSec.style.display = 'flex';
+        } else {
+            syllabusCard.innerHTML = '';
+            syllabusSec.style.display = 'none';
+        }
+    }
+
     const explainBtn = document.getElementById('detail-btn-explain');
     if (explainBtn) {
         explainBtn.onclick = () => {
@@ -653,16 +645,134 @@ function renderCourseDetailModal(detail) {
 
     const addBtn = document.getElementById('detail-btn-add-cart');
     if (addBtn) {
-        if (detail.enrolled || detail.inCart || detail.completed) {
+        if (detail.enrolled || detail.inCart) {
             addBtn.style.display = 'none';
         } else {
             addBtn.style.display = 'inline-flex';
+            addBtn.textContent = detail.completed ? 'Retake Course' : '+ Add to Cart';
             addBtn.onclick = () => {
                 closeCourseDetailModal();
                 addCourse(detail.id);
             };
         }
     }
+}
+
+function openPassCourseModal(courseId, courseCode, courseName) {
+    const modal = document.getElementById('pass-course-modal');
+    if (!modal || !courseId) return;
+    document.getElementById('pass-course-id').value = courseId;
+    document.getElementById('pass-modal-title').textContent = (courseCode ? courseCode + ' — ' : '') + (courseName || 'Pass Course');
+    modal.style.display = 'flex';
+}
+
+function closePassCourseModal() {
+    const modal = document.getElementById('pass-course-modal');
+    if (modal) modal.style.display = 'none';
+}
+
+function submitPassCourse() {
+    const courseId = document.getElementById('pass-course-id')?.value;
+    const letterGrade = document.getElementById('pass-letter-grade')?.value || 'A';
+    const semesterTaken = document.getElementById('pass-semester-taken')?.value || 'Fall 2026';
+    const btn = document.getElementById('btn-confirm-pass-course');
+    if (!courseId) return;
+    if (btn) btn.disabled = true;
+
+    const body = new URLSearchParams({ courseId, letterGrade, semesterTaken });
+    fetch('/planner/enrolled/pass', {
+        method: 'POST',
+        headers: Object.assign(
+            { 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+            window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {}
+        ),
+        body: body.toString()
+    })
+        .then(async res => {
+            if (res.status === 401) { window.location.href = '/login'; return null; }
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) { showAlert(data.error || 'Failed to record course completion.'); return null; }
+            return data;
+        })
+        .then(data => {
+            if (!data) return;
+            closePassCourseModal();
+            if (window.showToast) window.showToast(data.message || 'Course marked as completed!', 'success');
+            setTimeout(() => window.location.reload(), 450);
+        })
+        .catch(() => showAlert('Network error while recording course completion.'))
+        .finally(() => { if (btn) btn.disabled = false; });
+}
+
+function openCompleteSemesterModal() {
+    const modal = document.getElementById('complete-semester-modal');
+    const host = document.getElementById('complete-sem-courses-list');
+    if (!modal || !host) return;
+
+    const enrolledItems = Array.from(document.querySelectorAll('#planner-enrolled-list .cart-item'));
+    if (enrolledItems.length === 0) return;
+
+    const gradeOptions = ['A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D+', 'D', 'P', 'FX', 'F']
+        .map(g => `<option value="${g}">${g}</option>`).join('');
+
+    host.innerHTML = enrolledItems.map(li => {
+        const cid = li.getAttribute('data-course-id') || (li.id || '').replace('enrolled-item-', '');
+        const code = li.getAttribute('data-course-code') || li.querySelector('.course-code')?.textContent || '';
+        const name = li.getAttribute('data-course-name') || li.querySelector('.course-name')?.textContent || '';
+        return `<div class="complete-sem-row">
+            <div class="complete-sem-row-info">
+                <strong class="course-code mono">${escapeHtml(code)}</strong>
+                <span class="course-name">${escapeHtml(name)}</span>
+            </div>
+            <select class="catalog-select complete-sem-row-grade" data-course-id="${escapeHtml(cid)}" aria-label="Grade for ${escapeHtml(code)}">
+                ${gradeOptions}
+            </select>
+        </div>`;
+    }).join('');
+
+    modal.style.display = 'flex';
+}
+
+function closeCompleteSemesterModal() {
+    const modal = document.getElementById('complete-semester-modal');
+    if (modal) modal.style.display = 'none';
+}
+
+function submitCompleteSemester() {
+    const semesterTaken = document.getElementById('complete-sem-term')?.value || 'Fall 2026';
+    const selects = Array.from(document.querySelectorAll('#complete-sem-courses-list .complete-sem-row-grade'));
+    const grades = {};
+    selects.forEach(sel => {
+        const cid = sel.getAttribute('data-course-id');
+        if (cid) grades[cid] = sel.value || 'A';
+    });
+
+    const btn = document.getElementById('btn-confirm-complete-sem');
+    if (btn) btn.disabled = true;
+
+    const body = new URLSearchParams({ semesterTaken, gradesJson: JSON.stringify(grades) });
+    fetch('/planner/enrolled/complete-semester', {
+        method: 'POST',
+        headers: Object.assign(
+            { 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+            window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {}
+        ),
+        body: body.toString()
+    })
+        .then(async res => {
+            if (res.status === 401) { window.location.href = '/login'; return null; }
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) { showAlert(data.error || 'Failed to complete semester.'); return null; }
+            return data;
+        })
+        .then(data => {
+            if (!data) return;
+            closeCompleteSemesterModal();
+            if (window.showToast) window.showToast(data.message || 'Semester completed!', 'success');
+            setTimeout(() => window.location.reload(), 450);
+        })
+        .catch(() => showAlert('Network error while completing semester.'))
+        .finally(() => { if (btn) btn.disabled = false; });
 }
 
 function renderPrerequisiteGraph(detail) {
@@ -909,6 +1019,49 @@ function undoRoadmapMove() {
     if (window.showToast) window.showToast('Reverted previous roadmap move.', 'info');
 }
 
+function resetRoadmap() {
+    const doReset = () => {
+        hideAlert();
+        fetch('/planner/roadmap/reset', {
+            method: 'POST',
+            headers: Object.assign({ 'Accept': 'application/json' }, window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {})
+        })
+            .then(async res => {
+                if (res.status === 401) {
+                    window.location.href = '/login';
+                    return null;
+                }
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    showAlert(data.error || 'Failed to reset roadmap.');
+                    return null;
+                }
+                return data;
+            })
+            .then(board => {
+                if (board) {
+                    roadmapUndoStack.length = 0;
+                    updateUndoButtonState();
+                    renderRoadmapBoard(board);
+                    if (window.showToast) window.showToast('Roadmap restored to default 8-semester plan.', 'success');
+                }
+            })
+            .catch(() => showAlert('Unable to reset roadmap right now.'));
+    };
+
+    if (typeof window.confirmAction === 'function') {
+        window.confirmAction({
+            title: 'Reset 8-Semester Roadmap',
+            message: 'Restore all 8 semesters to the default SDU curriculum? Completed and enrolled courses remain locked.',
+            confirmLabel: 'Reset Roadmap',
+            danger: true,
+            onConfirm: doReset
+        });
+    } else {
+        doReset();
+    }
+}
+
 function removeRoadmapCourse(courseId) {
     hideAlert();
     fetch('/planner/roadmap/remove?courseId=' + encodeURIComponent(courseId), {
@@ -937,6 +1090,12 @@ function applyRoadmapPacing() {
     hideAlert();
     const select = document.getElementById('pacing-strategy-select');
     const strategy = select ? select.value : 'BALANCED';
+    const btn = document.getElementById('btn-apply-pacing');
+    const originalLabel = btn ? btn.textContent : 'Rearrange Roadmap';
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Optimizing...';
+    }
     fetch('/planner/roadmap/pacing?strategy=' + encodeURIComponent(strategy), {
         method: 'POST',
         headers: Object.assign({ 'Accept': 'application/json' }, window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {})
@@ -959,7 +1118,13 @@ function applyRoadmapPacing() {
                 if (window.showToast) window.showToast('Roadmap updated for ' + strategy + ' pacing.', 'success');
             }
         })
-        .catch(() => showAlert('Unable to rearrange roadmap right now.'));
+        .catch(() => showAlert('Unable to rearrange roadmap right now.'))
+        .finally(() => {
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = originalLabel;
+            }
+        });
 }
 
 function renderSemesterColHtml(sem) {

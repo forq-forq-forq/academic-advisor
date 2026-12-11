@@ -15,11 +15,14 @@ import kz.edu.sdu.advisor.repository.MajorRepository;
 import kz.edu.sdu.advisor.repository.StudentAccountRepository;
 import kz.edu.sdu.advisor.repository.StudentRepository;
 import kz.edu.sdu.advisor.service.AuthSessionHelper;
+import kz.edu.sdu.advisor.service.DocumentIntelligenceService;
 import kz.edu.sdu.advisor.service.StudentRegistrationService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Controller;
+import org.springframework.util.StringUtils;
 import org.springframework.validation.BindingResult;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,6 +31,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Optional;
 import java.util.List;
@@ -39,6 +43,7 @@ import java.util.stream.IntStream;
  * Handles student authentication via Student ID and password.
  * On success, stores the authenticated student and student ID in the HTTP session.
  */
+@Slf4j
 @Controller
 @RequiredArgsConstructor
 public class AuthController {
@@ -49,6 +54,7 @@ public class AuthController {
     private final MajorRepository majorRepository;
     private final CurriculumCourseRepository curriculumCourseRepository;
     private final StudentRegistrationService studentRegistrationService;
+    private final DocumentIntelligenceService documentIntelligenceService;
     private final AuthSessionHelper authSessionHelper;
     private final PasswordEncoder passwordEncoder;
 
@@ -81,7 +87,8 @@ public class AuthController {
             return "login";
         }
 
-        Optional<Student> studentOpt = studentRepository.findByStudentId(trimmedStudentId);
+        Optional<Student> studentOpt = studentRepository.findByStudentId(trimmedStudentId)
+                .or(() -> studentRepository.findByEmailIgnoreCase(trimmedStudentId));
         if (studentOpt.isEmpty()) {
             model.addAttribute("error", "Invalid Student ID or password");
             return "login";
@@ -121,6 +128,7 @@ public class AuthController {
     @PostMapping("/register")
     public String processRegistration(@Valid @ModelAttribute("registrationForm") RegistrationForm form,
                                       BindingResult result,
+                                      @RequestParam(value = "transcriptFile", required = false) MultipartFile transcriptFile,
                                       HttpSession session,
                                       Model model) {
         if (authSessionHelper.isAuthenticated(session)) {
@@ -130,14 +138,21 @@ public class AuthController {
         if (form.getPassword() != null && !form.getPassword().equals(form.getConfirmPassword())) {
             result.rejectValue("confirmPassword", "password.mismatch", "Passwords do not match.");
         }
-        if (!result.hasFieldErrors("email")) {
-            String email = form.getEmail().trim();
-            String studentId = StudentRegistrationService.resolveStudentId(form);
-            if (studentRepository.existsByEmailIgnoreCase(email)
-                    || studentAccountRepository.existsByEmailIgnoreCase(email)
-                    || (studentId != null && (studentRepository.findByStudentId(studentId).isPresent()
-                            || studentAccountRepository.existsByStudentId(studentId)))) {
-                result.rejectValue("email", "email.duplicate", "This email is already registered.");
+
+        String studentId = form.getStudentId() != null ? form.getStudentId().trim() : "";
+        String generatedEmail = studentId.isEmpty() ? "" : (studentId + "@sdu.edu.kz").toLowerCase();
+
+        if (!result.hasFieldErrors("studentId")) {
+            if (StringUtils.hasText(form.getEmail()) && !form.getEmail().trim().equalsIgnoreCase(generatedEmail)) {
+                result.rejectValue("email", "email.mismatch",
+                        "Email must match " + generatedEmail + ".");
+            }
+            if (studentRepository.existsByEmailIgnoreCase(generatedEmail)
+                    || studentAccountRepository.existsByEmailIgnoreCase(generatedEmail)
+                    || studentRepository.findByStudentId(studentId).isPresent()
+                    || studentAccountRepository.existsByStudentId(studentId)) {
+                result.rejectValue("studentId", "studentId.duplicate",
+                        "This Student ID is already registered.");
             }
         }
 
@@ -157,7 +172,11 @@ public class AuthController {
                 result.rejectValue("majorCode", "major.faculty.mismatch", "The selected major does not belong to this faculty.");
             }
         }
-        if (major != null && !result.hasFieldErrors("catalogYear")) {
+        if (form.getCatalogYear() == null && !result.hasFieldErrors("studentId")) {
+            form.setCatalogYear(StudentRegistrationService.resolveCatalogYear(
+                    studentId, curriculumCourseRepository.findDistinctCatalogYears()));
+        }
+        if (major != null && form.getCatalogYear() != null && !result.hasFieldErrors("catalogYear")) {
             List<CurriculumCourse> curriculum = curriculumCourseRepository
                     .findByMajor_CodeAndCatalogYearOrderBySemesterAsc(major.getCode(), form.getCatalogYear());
             Set<Integer> availableSemesters = curriculum.stream()
@@ -176,8 +195,19 @@ public class AuthController {
         }
 
         StudentAccount account = studentRegistrationService.register(form, major);
-        session.setAttribute("registeredAccountId", account.getId());
-        return "redirect:/register/success";
+        if (transcriptFile != null && !transcriptFile.isEmpty()) {
+            try {
+                documentIntelligenceService.importTranscriptPdf(account.getStudentId(), transcriptFile, true);
+            } catch (Exception ex) {
+                log.warn("Optional transcript import skipped during registration for {}: {}",
+                        account.getStudentId(), ex.getMessage());
+            }
+        }
+
+        Student loggedInStudent = studentRepository.findByStudentId(account.getStudentId())
+                .orElse(account.getStudent());
+        authSessionHelper.establishSession(session, loggedInStudent);
+        return "redirect:/dashboard";
     }
 
     @GetMapping("/register/success")

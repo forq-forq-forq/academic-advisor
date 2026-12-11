@@ -67,7 +67,6 @@ class CareerAspirationOnboardingTest {
         Integer year = curriculumCourseRepository.findDistinctCatalogYears().get(0);
 
         mockMvc.perform(post("/register")
-                        .param("email", "us03career@sdu.edu.kz")
                         .param("studentId", "240103777")
                         .param("fullName", "Amina Serik")
                         .param("facultyCode", major.getFaculty().getCode())
@@ -77,18 +76,13 @@ class CareerAspirationOnboardingTest {
                         .param("password", "SecurePass123!@")
                         .param("confirmPassword", "SecurePass123!@"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/register/success"));
+                .andExpect(redirectedUrl("/dashboard"));
 
         StudentAccount account = studentAccountRepository.findByStudentId("240103777").orElseThrow();
         Student student = studentRepository.findByStudentId("240103777").orElseThrow();
         assertThat(account.getCareerGoal()).isEqualTo("Cybersecurity Specialist");
         assertThat(student.getCareerGoal()).isEqualTo("Cybersecurity Specialist");
-
-        mockMvc.perform(get("/register/success")
-                        .sessionAttr("registeredAccountId", account.getId()))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("id=\"onboarding-career-goal\"")))
-                .andExpect(content().string(containsString("Cybersecurity Specialist")));
+        assertThat(account.getEmail()).isEqualTo("240103777@sdu.edu.kz");
     }
 
     @Test

@@ -86,144 +86,6 @@
         activeConfirmCallback = null;
     }
 
-    // ── Command Palette (Cmd+K / Ctrl+K) ──
-    const NAV_PAGES = [
-        { title: 'Dashboard', subtitle: 'Bento academic overview & GPA trend', url: '/dashboard' },
-        { title: 'Course Planner', subtitle: 'Semester cart, catalog & 8-semester roadmap', url: '/planner' },
-        { title: 'GPA Planner', subtitle: 'Grade simulator & scholarship risk check', url: '/gpa' },
-        { title: 'Transcript & Record', subtitle: 'Manage completed courses & grades', url: '/profile' },
-        { title: 'Academic FAQ', subtitle: 'SDU regulations & policies', url: '/faq' },
-        { title: 'Settings', subtitle: 'Theme appearance & career preferences', url: '/settings' }
-    ];
-
-    let cachedCatalog = null;
-    let selectedCmdIndex = 0;
-
-    async function loadCatalogForPalette() {
-        if (cachedCatalog !== null) return cachedCatalog;
-        try {
-            const res = await fetch('/planner/catalog', { headers: { 'Accept': 'application/json' } });
-            if (res.ok) {
-                cachedCatalog = await res.json();
-                return cachedCatalog;
-            }
-        } catch (e) {}
-        cachedCatalog = [];
-        return cachedCatalog;
-    }
-
-    function openCommandPalette() {
-        const modal = document.getElementById('cmd-palette-modal');
-        const input = document.getElementById('cmd-search-input');
-        if (!modal || !input) return;
-        modal.classList.add('open');
-        input.value = '';
-        selectedCmdIndex = 0;
-        renderCommandResults('');
-        input.focus();
-        loadCatalogForPalette().then(() => {
-            if (modal.classList.contains('open')) {
-                renderCommandResults(input.value);
-            }
-        });
-    }
-
-    function closeCommandPalette() {
-        const modal = document.getElementById('cmd-palette-modal');
-        if (modal) modal.classList.remove('open');
-    }
-
-    function renderCommandResults(rawQuery) {
-        const container = document.getElementById('cmd-results-list');
-        if (!container) return;
-        const q = (rawQuery || '').trim().toLowerCase();
-
-        const matchingPages = NAV_PAGES.filter(p =>
-            !q || p.title.toLowerCase().includes(q) || p.subtitle.toLowerCase().includes(q)
-        );
-
-        const matchingCourses = (cachedCatalog || []).filter(c =>
-            q ? ((c.code || '').toLowerCase().includes(q) || (c.name || '').toLowerCase().includes(q)) : true
-        ).slice(0, q ? 10 : 5);
-
-        const QUICK_ACTIONS = [
-            { title: 'Toggle Light / Dark Theme', subtitle: 'Switch workspace appearance', action: 'theme' },
-            { title: 'Toggle AI Copilot (⌘J)', subtitle: 'Open Chat, Syllabus PDF, or Job Match', action: 'copilot' }
-        ].filter(a => !q || a.title.toLowerCase().includes(q) || a.subtitle.toLowerCase().includes(q));
-
-        let html = '';
-        if (QUICK_ACTIONS.length > 0) {
-            html += '<div class="cmd-group-title">Quick Actions</div>';
-            QUICK_ACTIONS.forEach(a => {
-                html += `<button type="button" class="cmd-item" data-cmd-action="${a.action}">
-                    <span class="cmd-item-left"><strong>${window.escapeHtml(a.title)}</strong></span>
-                    <span class="cmd-item-meta">${window.escapeHtml(a.subtitle)}</span>
-                </button>`;
-            });
-        }
-        if (matchingPages.length > 0) {
-            html += '<div class="cmd-group-title">Pages</div>';
-            matchingPages.forEach(p => {
-                html += `<button type="button" class="cmd-item" data-url="${window.escapeHtml(p.url)}">
-                    <span class="cmd-item-left"><strong>${window.escapeHtml(p.title)}</strong></span>
-                    <span class="cmd-item-meta">${window.escapeHtml(p.subtitle)}</span>
-                </button>`;
-            });
-        }
-
-        if (matchingCourses.length > 0) {
-            html += '<div class="cmd-group-title">Courses</div>';
-            matchingCourses.forEach(c => {
-                html += `<button type="button" class="cmd-item" data-course-id="${c.id}">
-                    <span class="cmd-item-left">
-                        <span class="cmd-item-code">${window.escapeHtml(c.code)}</span>
-                        <span>${window.escapeHtml(c.name)}</span>
-                    </span>
-                    <span class="cmd-item-meta">${c.credits} ECTS</span>
-                </button>`;
-            });
-        }
-
-        if (!html) {
-            html = '<div class="cmd-empty">No matching pages or courses found.</div>';
-        }
-
-        container.innerHTML = html;
-        const items = container.querySelectorAll('.cmd-item');
-        selectedCmdIndex = 0;
-        if (items.length > 0) items[0].classList.add('selected');
-
-        items.forEach(item => {
-            item.addEventListener('click', () => activateCommandItem(item));
-        });
-    }
-
-    function activateCommandItem(item) {
-        if (!item) return;
-        const cmdAction = item.getAttribute('data-cmd-action');
-        const url = item.getAttribute('data-url');
-        const courseId = item.getAttribute('data-course-id');
-        closeCommandPalette();
-        if (cmdAction === 'theme') {
-            const cur = document.documentElement.getAttribute('data-theme') || 'light';
-            applyTheme(cur === 'dark' ? 'light' : 'dark');
-            return;
-        }
-        if (cmdAction === 'copilot') {
-            if (typeof window.toggleAdvisorCopilot === 'function') window.toggleAdvisorCopilot();
-            return;
-        }
-        if (url) {
-            window.location.href = url;
-        } else if (courseId) {
-            if (typeof window.openCourseDetailModal === 'function') {
-                window.openCourseDetailModal(courseId);
-            } else {
-                window.location.href = '/planner?course=' + encodeURIComponent(courseId);
-            }
-        }
-    }
-
     document.addEventListener('DOMContentLoaded', () => {
         const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
         updateThemeIndicators(currentTheme);
@@ -267,71 +129,14 @@
             });
         }
 
-        // Topbar Copilot trigger
-        const topbarAiBtn = document.getElementById('topbar-copilot-btn');
-        if (topbarAiBtn) {
-            topbarAiBtn.addEventListener('click', () => {
-                if (typeof window.toggleAdvisorCopilot === 'function') {
-                    window.toggleAdvisorCopilot();
-                } else {
-                    const fab = document.getElementById('copilot-fab');
-                    if (fab) fab.click();
-                }
-            });
-        }
-
-        // Command palette triggers
-        const cmdTrigger = document.getElementById('cmd-k-trigger');
-        if (cmdTrigger) cmdTrigger.addEventListener('click', openCommandPalette);
-
-        const cmdBackdrop = document.getElementById('cmd-palette-modal');
-        if (cmdBackdrop) {
-            cmdBackdrop.addEventListener('click', (e) => {
-                if (e.target === cmdBackdrop) closeCommandPalette();
-            });
-        }
-
-        const cmdInput = document.getElementById('cmd-search-input');
-        if (cmdInput) {
-            cmdInput.addEventListener('input', () => renderCommandResults(cmdInput.value));
-            cmdInput.addEventListener('keydown', (e) => {
-                const items = Array.from(document.querySelectorAll('#cmd-results-list .cmd-item'));
-                if (e.key === 'ArrowDown' && items.length > 0) {
-                    e.preventDefault();
-                    items[selectedCmdIndex]?.classList.remove('selected');
-                    selectedCmdIndex = (selectedCmdIndex + 1) % items.length;
-                    items[selectedCmdIndex].classList.add('selected');
-                    items[selectedCmdIndex].scrollIntoView({ block: 'nearest' });
-                } else if (e.key === 'ArrowUp' && items.length > 0) {
-                    e.preventDefault();
-                    items[selectedCmdIndex]?.classList.remove('selected');
-                    selectedCmdIndex = (selectedCmdIndex - 1 + items.length) % items.length;
-                    items[selectedCmdIndex].classList.add('selected');
-                    items[selectedCmdIndex].scrollIntoView({ block: 'nearest' });
-                } else if (e.key === 'Enter' && items.length > 0) {
-                    e.preventDefault();
-                    activateCommandItem(items[selectedCmdIndex]);
-                }
-            });
-        }
-
-        // Global keyboard shortcuts (Cmd/Ctrl+K, Cmd/Ctrl+J, Escape)
+        // Global keyboard shortcuts (Cmd/Ctrl+J, Escape)
         document.addEventListener('keydown', (e) => {
-            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-                e.preventDefault();
-                const modal = document.getElementById('cmd-palette-modal');
-                if (modal && modal.classList.contains('open')) {
-                    closeCommandPalette();
-                } else {
-                    openCommandPalette();
-                }
-            } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
                 e.preventDefault();
                 if (typeof window.toggleAdvisorCopilot === 'function') {
                     window.toggleAdvisorCopilot();
                 }
             } else if (e.key === 'Escape') {
-                closeCommandPalette();
                 closeConfirmModal();
                 setMobileMenu(false);
             }

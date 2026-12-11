@@ -27,12 +27,14 @@ class RegistrationAlertServiceTest {
     private RegistrationPeriodRepository registrationPeriodRepository;
 
     @Test
-    @DisplayName("Seeded Fall 2026 registration window produces an upcoming registration alert")
+    @DisplayName("Seeded Spring 2027 registration window produces an upcoming registration alert")
     void seededPeriodProducesActiveAlert() {
-        Optional<RegistrationAlertDto> alertOpt = registrationAlertService.getActiveAlert();
+        Optional<RegistrationAlertDto> alertOpt = registrationAlertService.getActiveAlert(LocalDate.of(2026, 12, 11));
         assertThat(alertOpt).isPresent();
         RegistrationAlertDto alert = alertOpt.get();
-        assertThat(alert.termName()).isEqualTo("Fall 2026 Course Registration");
+        assertThat(alert.termName()).isEqualTo("Spring 2027 Course Registration");
+        assertThat(alert.startDate()).isEqualTo(LocalDate.of(2027, 1, 8));
+        assertThat(alert.endDate()).isEqualTo(LocalDate.of(2027, 1, 16));
         assertThat(alert.urgencyLevel()).isEqualTo("UPCOMING");
         assertThat(alert.ctaUrl()).isEqualTo("/planner");
     }

@@ -2,6 +2,7 @@ package kz.edu.sdu.advisor.config;
 
 import kz.edu.sdu.advisor.model.*;
 import kz.edu.sdu.advisor.repository.*;
+import kz.edu.sdu.advisor.service.DocumentIntelligenceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
@@ -48,6 +49,7 @@ public class DataSeeder implements CommandLineRunner {
         Major isMajor = seedMajor(sitam, "IS", "Information Systems");
 
         Map<String, Course> courses = seedCourses();
+        sanitizeCorruptedImportedCourses();
         seedPrerequisites(courses);
         for (int year = 2022; year <= 2026; year++) {
             seedCurriculum(isMajor, year, courses);
@@ -632,17 +634,72 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     private void seedRegistrationPeriods() {
-        if (registrationPeriodRepository.count() == 0) {
-            RegistrationPeriod fallPeriod = new RegistrationPeriod();
-            fallPeriod.setTermName("Fall 2026 Course Registration");
-            LocalDate today = LocalDate.now();
-            fallPeriod.setStartDate(today.plusDays(3));
-            fallPeriod.setEndDate(today.plusDays(17));
-            fallPeriod.setActive(true);
-            fallPeriod.setDescription("Plan your Fall 2026 courses and verify prerequisites in advance.");
-            registrationPeriodRepository.save(fallPeriod);
+        LocalDate springStart = LocalDate.of(2027, 1, 8);
+        LocalDate springEnd = LocalDate.of(2027, 1, 16);
+        String springTerm = "Spring 2027 Course Registration";
+        String springDesc = "Plan your Spring 2027 courses and verify prerequisites in advance.";
+
+        List<RegistrationPeriod> existing = registrationPeriodRepository.findAll();
+        if (existing.isEmpty()) {
+            RegistrationPeriod springPeriod = new RegistrationPeriod();
+            springPeriod.setTermName(springTerm);
+            springPeriod.setStartDate(springStart);
+            springPeriod.setEndDate(springEnd);
+            springPeriod.setActive(true);
+            springPeriod.setDescription(springDesc);
+            registrationPeriodRepository.save(springPeriod);
             log.info("Seeded active registration window: {} ({} to {})",
-                    fallPeriod.getTermName(), fallPeriod.getStartDate(), fallPeriod.getEndDate());
+                    springPeriod.getTermName(), springPeriod.getStartDate(), springPeriod.getEndDate());
+        } else {
+            for (RegistrationPeriod period : existing) {
+                if ("Fall 2026 Course Registration".equals(period.getTermName())
+                        || springTerm.equals(period.getTermName())) {
+                    period.setTermName(springTerm);
+                    period.setStartDate(springStart);
+                    period.setEndDate(springEnd);
+                    period.setActive(true);
+                    period.setDescription(springDesc);
+                    registrationPeriodRepository.save(period);
+                }
+            }
+        }
+    }
+
+    private void sanitizeCorruptedImportedCourses() {
+        List<Course> all = courseRepository.findAll();
+        List<Course> dirty = new ArrayList<>();
+        for (Course c : all) {
+            if (c.getCode() == null) {
+                continue;
+            }
+            String code = c.getCode().trim().toUpperCase(java.util.Locale.ROOT);
+            DocumentIntelligenceService.KnownCourseMetadata known =
+                    DocumentIntelligenceService.KNOWN_EXTRA_COURSES.get(code);
+            boolean badCredits = c.getCredits() == null || c.getCredits() < 0 || c.getCredits() > 15;
+            String name = c.getName() != null ? c.getName().trim() : "";
+            boolean badName = name.isEmpty()
+                    || name.matches("^[\\d\\s.,/%-]+$")
+                    || name.matches(".*[\\u0400-\\u04FF].*");
+            if (badCredits || badName) {
+                if (known != null) {
+                    c.setName(known.englishName());
+                    if (badCredits) {
+                        c.setCredits(known.credits());
+                    }
+                } else {
+                    if (badName) {
+                        c.setName("SDU Course " + code);
+                    }
+                    if (badCredits) {
+                        c.setCredits(5);
+                    }
+                }
+                dirty.add(c);
+            }
+        }
+        if (!dirty.isEmpty()) {
+            courseRepository.saveAllAndFlush(dirty);
+            log.info("Sanitized {} corrupted/non-English imported course(s)", dirty.size());
         }
     }
 

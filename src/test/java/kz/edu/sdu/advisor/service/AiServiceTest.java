@@ -9,6 +9,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,6 +27,7 @@ import org.springframework.web.client.RestClient;
 import kz.edu.sdu.advisor.config.GeminiProperties;
 import kz.edu.sdu.advisor.exception.GeminiAuthenticationException;
 import kz.edu.sdu.advisor.exception.GeminiTimeoutException;
+import kz.edu.sdu.advisor.model.dto.ChatTurnDto;
 
 /**
  * Unit tests for {@link AiService}, covering the three test scripts from the
@@ -133,5 +136,44 @@ class AiServiceTest {
                 .satisfies(e -> {
                     assertThat(e.getCause()).isInstanceOfAny(ResourceAccessException.class, java.util.concurrent.CancellationException.class);
                 });
+    }
+
+    @Test
+    void sendConversation_sendsSystemInstructionAndHistory() {
+        String responseBody = """
+                {
+                  "candidates": [
+                    { "content": { "parts": [ { "text": "Your GPA is 3.80." } ] } }
+                  ]
+                }
+                """;
+        mockServer.expect(requestTo(BASE_URL + "/models/" + MODEL + ":generateContent"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess(responseBody, MediaType.APPLICATION_JSON));
+
+        String result = newService().sendConversation(
+                "System rules",
+                List.of(new ChatTurnDto("user", "Hi"), new ChatTurnDto("model", "Hello!")),
+                "What is my GPA?");
+
+        assertThat(result).isEqualTo("Your GPA is 3.80.");
+        mockServer.verify();
+    }
+
+    @Test
+    void streamConversation_emitsDeltaChunksFromSseStream() {
+        String ssePayload = "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hello \"}]}}]}\n\n"
+                + "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"student!\"}]}}]}\n\n"
+                + "data: [DONE]\n\n";
+
+        mockServer.expect(requestTo(BASE_URL + "/models/" + MODEL + ":streamGenerateContent?alt=sse"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess(ssePayload, MediaType.TEXT_EVENT_STREAM));
+
+        List<String> chunks = new ArrayList<>();
+        newService().streamConversation("System rules", List.of(), "Say hi", chunks::add);
+
+        assertThat(chunks).containsExactly("Hello ", "student!");
+        mockServer.verify();
     }
 }

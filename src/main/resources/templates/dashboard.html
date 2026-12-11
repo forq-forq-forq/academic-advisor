@@ -36,7 +36,7 @@
                          aria-label="Course Registration Alert">
                     <div class="banner-body">
                         <span class="banner-badge">Registration Alert</span>
-                        <h2 class="banner-title" th:text="${registrationAlert.title}">Fall 2026 Course Registration</h2>
+                        <h2 class="banner-title" th:text="${registrationAlert.title}">Spring 2027 Course Registration</h2>
                         <p class="banner-message" th:text="${registrationAlert.message}">Registration opens soon.</p>
                     </div>
                     <a class="btn btn-brand banner-cta" th:href="@{${registrationAlert.ctaUrl}}" th:text="${registrationAlert.ctaLabel}">Open Planner</a>
@@ -48,7 +48,7 @@
                          aria-label="Recommended Next Action">
                     <div class="banner-body">
                         <span class="banner-badge">Recommended Next Action</span>
-                        <h2 class="banner-title" th:text="${recommendedAction.headline}">Build your Fall 2026 plan</h2>
+                        <h2 class="banner-title" th:text="${recommendedAction.headline}">Build your Spring 2027 plan</h2>
                         <p class="banner-message" th:text="${recommendedAction.description}">Plan your upcoming semester courses.</p>
                     </div>
                     <a class="btn btn-secondary banner-cta" th:href="@{${recommendedAction.ctaUrl}}" th:text="${recommendedAction.ctaLabel}">Open Planner</a>
@@ -167,8 +167,7 @@
                                 <circle class="ring-track" cx="65" cy="65" r="50"></circle>
                                 <circle class="ring-fill" cx="65" cy="65" r="50"
                                         stroke-dasharray="314.159"
-                                        th:attr="stroke-dashoffset=${314.159 - (314.159 * standing.completionPercent / 100.0)}"
-                                        style="stroke-dashoffset: 278.8;"></circle>
+                                        th:style="'stroke-dashoffset: ' + ${314.159 - (314.159 * standing.completionPercent / 100.0)} + ';'"></circle>
                             </svg>
                             <div class="ring-center-text">
                                 <span id="ring-percent" class="ring-percent tabular-nums"
@@ -211,7 +210,12 @@
                         </span>
                         <div class="enrolled-item-actions">
                             <span class="enrolled-badge tabular-nums" id="enrolled-total-badge" th:text="${standing.enrolledCredits + ' ECTS'}">20 ECTS</span>
-                            <form th:if="${!#lists.isEmpty(standing.enrolledCourses)}"
+                            <button th:if="${!#lists.isEmpty(enrolledCourses)}"
+                                    type="button"
+                                    id="dash-btn-complete-semester"
+                                    class="btn btn-success-soft btn-xs"
+                                    title="Complete all currently enrolled courses">Complete Semester</button>
+                            <form th:if="${!#lists.isEmpty(enrolledCourses)}"
                                   th:action="@{/planner/enrolled/return-to-cart}"
                                   method="post"
                                   data-confirm="Move all currently enrolled courses back to your Semester Cart for editing?"
@@ -224,26 +228,28 @@
                         </div>
                     </div>
 
-                    <ul class="enrolled-list" id="enrolled-courses-list" th:if="${!#lists.isEmpty(standing.enrolledCourses)}">
-                        <li class="enrolled-item" th:each="course : ${standing.enrolledCourses}">
+                    <ul class="enrolled-list" id="enrolled-courses-list" th:if="${!#lists.isEmpty(enrolledCourses)}">
+                        <li class="enrolled-item"
+                            th:each="course : ${enrolledCourses}"
+                            th:attr="data-course-id=${course.id},data-course-code=${course.code},data-course-name=${course.name}">
                             <div class="enrolled-course-info">
-                                <span class="enrolled-course-code mono" th:text="${course.code}">CSS215</span>
+                                <div class="enrolled-course-code-row">
+                                    <span class="enrolled-course-code mono" th:text="${course.code}">CSS215</span>
+                                    <span th:if="${course.retake}" class="dash-badge-retake">Retake</span>
+                                </div>
                                 <span class="enrolled-course-name" th:text="${course.name}">Introduction to Algorithms</span>
                             </div>
                             <div class="enrolled-item-actions">
                                 <span class="enrolled-course-credits tabular-nums" th:text="${course.formattedCredits}">5 ECTS</span>
-                                <form th:action="@{/planner/enrolled/cancel}"
-                                      method="post"
-                                      th:attr="data-confirm=${'Drop ' + course.code + ' from your currently enrolled courses?'}">
-                                    <input type="hidden" name="courseId" th:value="${course.id}">
-                                    <input type="hidden" name="redirect" value="/dashboard">
-                                    <button type="submit" class="btn btn-danger-soft btn-xs">Drop</button>
-                                </form>
+                                <button type="button"
+                                        class="btn btn-success-soft btn-xs dash-pass-btn"
+                                        th:attr="data-course-id=${course.id},data-course-code=${course.code},data-course-name=${course.name}"
+                                        title="Complete this course and record grade">Pass</button>
                             </div>
                         </li>
                     </ul>
 
-                    <div class="enrolled-empty" id="enrolled-empty-state" th:if="${#lists.isEmpty(standing.enrolledCourses)}">
+                    <div class="enrolled-empty" id="enrolled-empty-state" th:if="${#lists.isEmpty(enrolledCourses)}">
                         <p>No courses enrolled for this semester yet.</p>
                         <a th:href="@{/planner}" class="bento-link">Go to Course Planner →</a>
                     </div>
@@ -295,6 +301,84 @@
 
 <div th:replace="~{fragments/shell :: overlays}"></div>
 <div th:replace="~{fragments/copilot :: copilotWidget}"></div>
+
+<!-- Pass Single Enrolled Course Modal (Dashboard) -->
+<div id="dash-pass-modal" class="dash-modal-backdrop" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="dash-pass-title">
+    <div class="dash-modal-card">
+        <div class="dash-modal-header">
+            <div>
+                <span class="dash-modal-eyebrow">Record Course Completion</span>
+                <h3 id="dash-pass-title" class="dash-modal-title">Pass Course</h3>
+            </div>
+            <button type="button" id="dash-pass-close" class="btn btn-secondary btn-xs" aria-label="Close">✕</button>
+        </div>
+        <div class="dash-modal-body">
+            <input type="hidden" id="dash-pass-course-id">
+            <div class="dash-form-group">
+                <label for="dash-pass-grade" class="dash-modal-eyebrow">Final Letter Grade</label>
+                <select id="dash-pass-grade" class="form-control dash-select">
+                    <option value="A">A (4.00)</option>
+                    <option value="A-">A- (3.67)</option>
+                    <option value="B+">B+ (3.33)</option>
+                    <option value="B">B (3.00)</option>
+                    <option value="B-">B- (2.67)</option>
+                    <option value="C+">C+ (2.33)</option>
+                    <option value="C">C (2.00)</option>
+                    <option value="C-">C- (1.67)</option>
+                    <option value="D+">D+ (1.33)</option>
+                    <option value="D">D (1.00)</option>
+                    <option value="P">P (Pass — Non-GPA)</option>
+                    <option value="FX">FX (0.00)</option>
+                    <option value="F">F (0.00)</option>
+                </select>
+            </div>
+            <div class="dash-form-group">
+                <label for="dash-pass-semester" class="dash-modal-eyebrow">Semester Taken</label>
+                <select id="dash-pass-semester" class="form-control dash-select">
+                    <option value="Fall 2026" selected>Fall 2026</option>
+                    <option value="Spring 2027">Spring 2027</option>
+                    <option value="Spring 2026">Spring 2026</option>
+                    <option value="Fall 2025">Fall 2025</option>
+                    <option value="Spring 2025">Spring 2025</option>
+                    <option value="Fall 2024">Fall 2024</option>
+                </select>
+            </div>
+        </div>
+        <div class="dash-modal-footer">
+            <button type="button" id="dash-pass-cancel" class="btn btn-secondary btn-xs">Cancel</button>
+            <button type="button" id="dash-pass-submit" class="btn btn-brand btn-xs">Save Grade &amp; Complete</button>
+        </div>
+    </div>
+</div>
+
+<!-- Complete Full Semester Modal (Dashboard) -->
+<div id="dash-complete-sem-modal" class="dash-modal-backdrop" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="dash-complete-sem-title">
+    <div class="dash-modal-card">
+        <div class="dash-modal-header">
+            <div>
+                <span class="dash-modal-eyebrow">End-of-Term Completion</span>
+                <h3 id="dash-complete-sem-title" class="dash-modal-title">Complete All Enrolled Courses</h3>
+            </div>
+            <button type="button" id="dash-complete-sem-close" class="btn btn-secondary btn-xs" aria-label="Close">✕</button>
+        </div>
+        <div class="dash-modal-body">
+            <div class="dash-form-group">
+                <label for="dash-complete-sem-term" class="dash-modal-eyebrow">Semester Taken</label>
+                <select id="dash-complete-sem-term" class="form-control dash-select">
+                    <option value="Fall 2026" selected>Fall 2026</option>
+                    <option value="Spring 2027">Spring 2027</option>
+                    <option value="Spring 2026">Spring 2026</option>
+                    <option value="Fall 2025">Fall 2025</option>
+                </select>
+            </div>
+            <div id="dash-complete-sem-list" class="dash-complete-sem-list"></div>
+        </div>
+        <div class="dash-modal-footer">
+            <button type="button" id="dash-complete-sem-cancel" class="btn btn-secondary btn-xs">Cancel</button>
+            <button type="button" id="dash-complete-sem-submit" class="btn btn-brand btn-xs">Complete Semester</button>
+        </div>
+    </div>
+</div>
 
 </body>
 </html>

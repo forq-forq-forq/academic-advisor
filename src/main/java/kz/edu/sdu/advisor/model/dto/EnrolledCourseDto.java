@@ -10,9 +10,18 @@ public record EnrolledCourseDto(
         String code,
         String name,
         int credits,
-        String formattedCredits
+        String formattedCredits,
+        boolean retake
 ) {
+    public EnrolledCourseDto(Long id, String code, String name, int credits, String formattedCredits) {
+        this(id, code, name, credits, formattedCredits, false);
+    }
+
     public static EnrolledCourseDto from(Course course) {
+        return from(course, false);
+    }
+
+    public static EnrolledCourseDto from(Course course, boolean retake) {
         if (course == null) {
             return null;
         }
@@ -22,7 +31,8 @@ public record EnrolledCourseDto(
                 course.getCode() != null ? course.getCode() : "—",
                 course.getName() != null ? course.getName() : "—",
                 cr,
-                cr + " ECTS"
+                cr + " ECTS",
+                retake
         );
     }
 }

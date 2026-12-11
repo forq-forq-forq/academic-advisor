@@ -9,6 +9,7 @@ import kz.edu.sdu.advisor.model.Course;
 import kz.edu.sdu.advisor.model.CourseCompletion;
 import kz.edu.sdu.advisor.model.CurriculumCourse;
 import kz.edu.sdu.advisor.model.Student;
+import kz.edu.sdu.advisor.model.StudentSyllabusInsight;
 import kz.edu.sdu.advisor.model.dto.CartDto;
 import kz.edu.sdu.advisor.model.dto.CompletedCourseDto;
 import kz.edu.sdu.advisor.model.dto.JobMatchResultDto;
@@ -23,6 +24,7 @@ import kz.edu.sdu.advisor.repository.CurriculumCourseRepository;
 import kz.edu.sdu.advisor.repository.PrerequisiteRepository;
 import kz.edu.sdu.advisor.repository.RoadmapItemRepository;
 import kz.edu.sdu.advisor.repository.StudentRepository;
+import kz.edu.sdu.advisor.repository.StudentSyllabusInsightRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Sort;
@@ -55,7 +57,25 @@ import java.util.stream.Collectors;
 public class DocumentIntelligenceService {
 
     private static final Pattern CODE_PATTERN = Pattern.compile("\\b([A-Z]{2,5}\\s?\\d{3})\\b");
+    private static final Pattern CYRILLIC_PATTERN = Pattern.compile("[\\u0400-\\u04FF]");
+    private static final Pattern NUMERIC_ONLY_PATTERN = Pattern.compile("^[\\d\\s.,/%-]+$");
     private static final Set<String> VALID_GRADES = Set.copyOf(TranscriptService.SUPPORTED_GRADES);
+
+    public record KnownCourseMetadata(String englishName, int credits) {}
+
+    public static final Map<String, KnownCourseMetadata> KNOWN_EXTRA_COURSES = Map.ofEntries(
+            Map.entry("MDE003", new KnownCourseMetadata("General English (Level B1)", 6)),
+            Map.entry("CSS108", new KnownCourseMetadata("Programming Technologies and Educational Practice", 5)),
+            Map.entry("INF329", new KnownCourseMetadata("Fundamentals of Information Systems", 3)),
+            Map.entry("MDE125", new KnownCourseMetadata("Russian Language 1 (Level B2)", 5)),
+            Map.entry("MDE126", new KnownCourseMetadata("Russian Language 2 (Level B2)", 5)),
+            Map.entry("MDE283", new KnownCourseMetadata("Turkish Language 1 (Level A1)", 4)),
+            Map.entry("MDE284", new KnownCourseMetadata("Turkish Language 2 (Level A2)", 4)),
+            Map.entry("INF208", new KnownCourseMetadata("Business in Information Systems", 5)),
+            Map.entry("INF422", new KnownCourseMetadata("Fundamentals of Cloud Computing", 5)),
+            Map.entry("INF451", new KnownCourseMetadata("Project Management Information System", 5)),
+            Map.entry("INF474", new KnownCourseMetadata("Information Security Data Analytics", 5))
+    );
 
     private static final List<String> TRACKED_SKILLS = List.of(
             "Java", "Spring", "Spring Boot", "Python", "SQL", "PostgreSQL", "Docker", "Kubernetes",
@@ -75,6 +95,7 @@ public class DocumentIntelligenceService {
     private final CurriculumCourseRepository curriculumCourseRepository;
     private final PrerequisiteRepository prerequisiteRepository;
     private final StudentRepository studentRepository;
+    private final StudentSyllabusInsightRepository studentSyllabusInsightRepository;
     private final TranscriptService transcriptService;
     private final CumulativeGpaService cumulativeGpaService;
     private final CartService cartService;
@@ -154,14 +175,19 @@ public class DocumentIntelligenceService {
             if (course == null) {
                 course = new Course();
                 course.setCode(code);
-                course.setName(StringUtils.hasText(row.title()) ? abbreviate(row.title(), 250) : code);
-                course.setCredits(row.ects() != null ? row.ects() : 5);
+                course.setName(resolveCleanEnglishCourseName(code, row.title()));
+                course.setCredits(resolveValidEcts(code, row.ects()));
                 course.setDifficulty(3);
                 course.setDescription("Imported from official SDU academic transcript.");
                 course.setSeason("BOTH");
                 course = courseRepository.saveAndFlush(course);
                 byCode.put(code, course);
                 createdCoursesCount++;
+            } else if (needsCourseSanitization(course)) {
+                course.setName(resolveCleanEnglishCourseName(code, row.title()));
+                course.setCredits(resolveValidEcts(code, row.ects() != null ? row.ects() : course.getCredits()));
+                course = courseRepository.saveAndFlush(course);
+                byCode.put(code, course);
             }
 
             // Clear from cart if already completed or in-progress
@@ -311,7 +337,7 @@ public class DocumentIntelligenceService {
         return new LanguageExemptionResultDto(label, exempted, freedCredits, summary);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public SyllabusAnalysisDto analyzeSyllabus(Student student, MultipartFile file, String courseHint) {
         byte[] bytes = readRequiredFile(file, "Please upload a PDF or text syllabus file.");
         String fileName = StringUtils.hasText(file.getOriginalFilename()) ? file.getOriginalFilename() : "syllabus.pdf";
@@ -320,10 +346,12 @@ public class DocumentIntelligenceService {
                 ? student.getCareerGoal()
                 : "Software Engineering";
 
+        SyllabusAnalysisDto dto;
         try {
             String prompt = """
                     Analyze the attached university course syllabus for an SDU student targeting career goal: "%s".
                     Course hint: "%s". Extracted text preview: "%s".
+                    Write ALL output text strictly in English.
                     Return ONLY raw valid JSON (no markdown fences) with exact keys:
                     {"courseTitle":"string","estimatedWeeklyHours":integer_3_to_20,"estimatedDifficulty":integer_1_to_5,"careerRelevanceScore":integer_0_to_100,"techStack":["skill1","skill2"],"workloadSummary":"1-2 sentences","careerFitSummary":"1-2 sentences"}
                     """.formatted(
@@ -339,7 +367,7 @@ public class DocumentIntelligenceService {
                     if (StringUtils.hasText(n.asText())) techStack.add(n.asText().trim());
                 });
             }
-            return new SyllabusAnalysisDto(
+            dto = new SyllabusAnalysisDto(
                     fileName,
                     json.path("courseTitle").asText(inferCourseTitle(fileName, courseHint, extractedText)),
                     clamp(json.path("estimatedWeeklyHours").asInt(8), 2, 24),
@@ -352,8 +380,67 @@ public class DocumentIntelligenceService {
             );
         } catch (IOException | RuntimeException ex) {
             log.debug("Using deterministic syllabus analyzer fallback: {}", ex.getMessage());
-            return buildHeuristicSyllabusAnalysis(fileName, courseHint, extractedText, careerGoal);
+            dto = buildHeuristicSyllabusAnalysis(fileName, courseHint, extractedText, careerGoal);
         }
+
+        Course matchedCourse = resolveMatchedCourse(courseHint, dto.courseTitle(), extractedText);
+        if (student != null && student.getId() != null) {
+            persistStudentSyllabusInsight(student, matchedCourse, dto);
+        }
+
+        return new SyllabusAnalysisDto(
+                dto.fileName(),
+                dto.courseTitle(),
+                dto.estimatedWeeklyHours(),
+                dto.estimatedDifficulty(),
+                dto.careerRelevanceScore(),
+                dto.techStack(),
+                dto.workloadSummary(),
+                dto.careerFitSummary(),
+                dto.engineUsed(),
+                matchedCourse != null ? matchedCourse.getId() : null,
+                matchedCourse != null ? matchedCourse.getCode() : null
+        );
+    }
+
+    private Course resolveMatchedCourse(String courseHint, String courseTitle, String extractedText) {
+        for (String source : new String[]{courseHint, courseTitle, extractedText}) {
+            if (!StringUtils.hasText(source)) {
+                continue;
+            }
+            Matcher m = CODE_PATTERN.matcher(source.toUpperCase(Locale.ROOT));
+            while (m.find()) {
+                String candidateCode = normalizeCode(m.group(1));
+                Course found = courseRepository.findByCode(candidateCode).orElse(null);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private void persistStudentSyllabusInsight(Student student, Course matchedCourse, SyllabusAnalysisDto dto) {
+        StudentSyllabusInsight insight = matchedCourse != null
+                ? studentSyllabusInsightRepository
+                        .findTopByStudent_IdAndCourse_IdOrderByAnalyzedAtDesc(student.getId(), matchedCourse.getId())
+                        .orElseGet(StudentSyllabusInsight::new)
+                : new StudentSyllabusInsight();
+
+        insight.setStudent(student);
+        insight.setCourse(matchedCourse);
+        insight.setCourseCode(matchedCourse != null ? matchedCourse.getCode() : null);
+        insight.setFileName(abbreviate(dto.fileName(), 255));
+        insight.setCourseTitle(abbreviate(dto.courseTitle(), 255));
+        insight.setEstimatedWeeklyHours(dto.estimatedWeeklyHours());
+        insight.setEstimatedDifficulty(dto.estimatedDifficulty());
+        insight.setCareerRelevanceScore(dto.careerRelevanceScore());
+        insight.setTechStack(abbreviate(String.join(", ", dto.techStack()), 1000));
+        insight.setWorkloadSummary(abbreviate(dto.workloadSummary(), 1000));
+        insight.setCareerFitSummary(abbreviate(dto.careerFitSummary(), 1000));
+        insight.setEngineUsed(abbreviate(dto.engineUsed(), 120));
+        insight.setAnalyzedAt(java.time.LocalDateTime.now());
+        studentSyllabusInsightRepository.save(insight);
     }
 
     @Transactional(readOnly = true)
@@ -480,7 +567,9 @@ public class DocumentIntelligenceService {
         try {
             String prompt = """
                     Extract ALL academic courses from this SDU university transcript (it may be in Russian or English).
+                    Always output course names strictly in English (translate any Russian or Kazakh course titles to English).
                     Skip the grading scale legend and student orders tables.
+                    ECTS credits must be between 0 and 15 (never confuse percentage scores like 92 or 99 with ECTS).
                     For semester format "YYYY - YYYY. 1" use "Fall YYYY", and for "YYYY - YYYY. 2" use "Spring YYYY+1".
                     For grade "IP" use status "IN_PROGRESS". For "W" use status "WITHDRAWN". Otherwise use "COMPLETED".
                     Extracted text preview: "%s".
@@ -499,6 +588,9 @@ public class DocumentIntelligenceService {
                     ects = n.intValue();
                 } else if (item.get("ects") != null) {
                     try { ects = Integer.parseInt(String.valueOf(item.get("ects")).trim()); } catch (NumberFormatException ignored) {}
+                }
+                if (ects != null && (ects < 0 || ects > 15)) {
+                    ects = null;
                 }
                 String grade = item.get("grade") != null ? String.valueOf(item.get("grade")).trim().toUpperCase(Locale.ROOT) : "";
                 String semester = item.get("semester") != null && StringUtils.hasText(String.valueOf(item.get("semester")))
@@ -684,6 +776,52 @@ public class DocumentIntelligenceService {
         if (!StringUtils.hasText(s)) return "";
         String lower = s.toLowerCase(Locale.ROOT);
         return Character.toUpperCase(lower.charAt(0)) + lower.substring(1);
+    }
+
+    private int resolveValidEcts(String code, Integer rawEcts) {
+        if (rawEcts != null && rawEcts >= 0 && rawEcts <= 15) {
+            return rawEcts;
+        }
+        KnownCourseMetadata known = KNOWN_EXTRA_COURSES.get(code);
+        return known != null ? known.credits() : 5;
+    }
+
+    private boolean needsCourseSanitization(Course course) {
+        if (course == null) {
+            return false;
+        }
+        if (course.getCredits() == null || course.getCredits() < 0 || course.getCredits() > 15) {
+            return true;
+        }
+        String name = course.getName();
+        return !StringUtils.hasText(name)
+                || NUMERIC_ONLY_PATTERN.matcher(name.trim()).matches()
+                || CYRILLIC_PATTERN.matcher(name).find();
+    }
+
+    private String resolveCleanEnglishCourseName(String code, String rawTitle) {
+        KnownCourseMetadata known = KNOWN_EXTRA_COURSES.get(code);
+        if (known != null) {
+            return known.englishName();
+        }
+        if (!StringUtils.hasText(rawTitle)) {
+            return "SDU Course " + code;
+        }
+        String trimmed = rawTitle.trim().replaceAll("\\s+", " ");
+        if (NUMERIC_ONLY_PATTERN.matcher(trimmed).matches()) {
+            return "SDU Course " + code;
+        }
+        if (CYRILLIC_PATTERN.matcher(trimmed).find()) {
+            try {
+                String translated = aiService.sendPrompt(
+                        "Translate this university course title to concise academic English. Reply ONLY with the English title, nothing else: " + trimmed);
+                if (StringUtils.hasText(translated) && !CYRILLIC_PATTERN.matcher(translated).find()) {
+                    return abbreviate(translated.replaceAll("[\\r\\n]+", " ").trim(), 250);
+                }
+            } catch (RuntimeException ignored) {}
+            return "SDU Elective Course (" + code + ")";
+        }
+        return abbreviate(trimmed, 250);
     }
 
     private int clamp(int value, int min, int max) {

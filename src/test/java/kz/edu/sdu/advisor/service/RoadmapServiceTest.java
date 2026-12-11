@@ -91,6 +91,7 @@ class RoadmapServiceTest {
 
         assertThat(balanced.activePacingStrategy()).isEqualTo("BALANCED");
         assertThat(balanced.prerequisiteConflictCount()).isZero();
+        assertThat(balanced.seasonConflictCount()).isZero();
 
         RoadmapBoardDto fastTrack = roadmapService.applyPacingStrategy("240103000", "FAST_TRACK");
         int fastTrackYear4Credits = fastTrack.semesters().get(6).totalCredits()
@@ -98,6 +99,7 @@ class RoadmapServiceTest {
 
         assertThat(fastTrack.activePacingStrategy()).isEqualTo("FAST_TRACK");
         assertThat(fastTrack.prerequisiteConflictCount()).isZero();
+        assertThat(fastTrack.seasonConflictCount()).isZero();
         assertThat(fastTrackYear4Credits).isLessThan(balancedYear4Credits);
     }
 

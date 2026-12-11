@@ -93,35 +93,15 @@
     </div>
 
     <div class="topbar-right">
-        <button type="button" id="cmd-k-trigger" class="cmd-k-trigger" aria-label="Search courses and pages">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <span class="cmd-k-label">Search courses…</span>
-            <kbd class="kbd-hint">⌘K</kbd>
-        </button>
         <button type="button" id="topbar-theme-toggle" class="topbar-icon-btn" aria-label="Toggle color theme" title="Toggle Light/Dark Mode">
             <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
             <svg class="icon-sun" style="display:none;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
         </button>
-        <button type="button" id="topbar-copilot-btn" class="topbar-ai-btn" aria-label="Toggle AI Copilot">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
-            <span>AI Copilot</span>
-        </button>
     </div>
 </header>
 
-<!-- Global Overlays: Command Palette, Confirm Modal, Toast Stack -->
+<!-- Global Overlays: Confirm Modal, Toast Stack -->
 <div th:fragment="overlays">
-    <div id="cmd-palette-modal" class="cmd-modal-backdrop" role="dialog" aria-modal="true" aria-label="Quick Command Search">
-        <div class="cmd-modal-card">
-            <div class="cmd-search-bar">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                <input type="text" id="cmd-search-input" class="cmd-search-input" placeholder="Jump to page or search any course (e.g. CSS215, Algorithms)…">
-                <kbd class="kbd-hint">ESC</kbd>
-            </div>
-            <div id="cmd-results-list" class="cmd-results-list"></div>
-        </div>
-    </div>
-
     <div id="confirm-modal" class="confirm-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
         <div class="confirm-modal-card">
             <h3 id="confirm-modal-title" class="confirm-modal-title">Confirm Action</h3>

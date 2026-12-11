@@ -29,19 +29,19 @@ public class SduTranscriptParser {
             "^(?:\\d{1,2}\\s+)?([A-Za-zА-Яа-я]{2,5}\\s?\\d{3})\\*{0,2}(?:\\s+(.*))?$");
 
     private static final Pattern GRADED_ROW_PATTERN = Pattern.compile(
-            "^(.*)\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(\\d{1,3})\\s+(A-|А-|A|А|B\\+|В\\+|B-|В-|B|В|C\\+|С\\+|C-|С-|C|С|D\\+|D|FX|F|AW)\\s+(\\d(?:\\.\\d{1,2})?)(?:\\s+.*)?$",
+            "^(?:(.+?)\\s+)?(\\d{1,2})\\s+(\\d{1,2})\\s+(\\d{1,3})\\s+(A-|А-|A|А|B\\+|В\\+|B-|В-|B|В|C\\+|С\\+|C-|С-|C|С|D\\+|D|FX|F|AW)\\s+(\\d(?:\\.\\d{1,2})?)(?:\\s+(?:Отлично|Хорошо|Удовлетворительно|Неудовлетворительно|Excellent|Good|Satisfactory|Unsatisfactory|Fail)(?:\\s+(.*))?|\\s+(.*))?$",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Pattern PASS_ROW_WITH_PERCENT_PATTERN = Pattern.compile(
-            "^(.*)\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(\\d{1,3})\\s+(P|Р|NP)(?:\\s+(?:Зачет|Незачет|Pass|Fail|Not Passed|Credit).*)?$",
+            "^(?:(.+?)\\s+)?(\\d{1,2})\\s+(\\d{1,2})\\s+(\\d{1,3})\\s+(P|Р|NP)(?:\\s+(?:Зачет|Незачет|Pass|Fail|Not Passed|Credit)(?:\\s+(.*))?)?$",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Pattern PASS_ROW_NO_PERCENT_PATTERN = Pattern.compile(
-            "^(.*)\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(P|Р|NP)(?:\\s+(?:Зачет|Незачет|Pass|Fail|Not Passed|Credit).*)?$",
+            "^(?:(.+?)\\s+)?(\\d{1,2})\\s+(\\d{1,2})\\s+(P|Р|NP)(?:\\s+(?:Зачет|Незачет|Pass|Fail|Not Passed|Credit)(?:\\s+(.*))?)?$",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Pattern STATUS_ROW_PATTERN = Pattern.compile(
-            "^(.*)\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(IP|W|I)(?:\\s+(?:В процессе|In Progress|Отказ от предмета|Withdrawn|Незавершено|Incomplete).*)?$",
+            "^(?:(.+?)\\s+)?(\\d{1,2})\\s+(\\d{1,2})\\s+(IP|W|I)(?:\\s+(?:В процессе|In Progress|Отказ от предмета|Withdrawn|Незавершено|Incomplete)(?:\\s+(.*))?)?$",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Pattern ADMISSION_DATE_PATTERN = Pattern.compile(
@@ -79,6 +79,7 @@ public class SduTranscriptParser {
         String[] lines = normalized.split("\n");
         String activeSemester = "Imported PDF";
         StringBuilder currentRowBuffer = new StringBuilder();
+        StringBuilder pendingTitlePreamble = new StringBuilder();
         Map<String, ParsedCourseRow> parsedByCode = new LinkedHashMap<>();
         boolean tableStopped = false;
 
@@ -88,14 +89,16 @@ public class SduTranscriptParser {
                 continue;
             }
             if (isStopSection(line)) {
-                flushRow(currentRowBuffer, activeSemester, parsedByCode);
+                flushRow(currentRowBuffer, activeSemester, parsedByCode, pendingTitlePreamble);
                 currentRowBuffer.setLength(0);
+                pendingTitlePreamble.setLength(0);
                 tableStopped = true;
                 break;
             }
             if (isSubtotalLine(line)) {
-                flushRow(currentRowBuffer, activeSemester, parsedByCode);
+                flushRow(currentRowBuffer, activeSemester, parsedByCode, pendingTitlePreamble);
                 currentRowBuffer.setLength(0);
+                pendingTitlePreamble.setLength(0);
                 continue;
             }
             if (isNoiseLine(line)) {
@@ -104,23 +107,35 @@ public class SduTranscriptParser {
 
             String detectedTerm = parseTermHeader(line);
             if (detectedTerm != null) {
-                flushRow(currentRowBuffer, activeSemester, parsedByCode);
+                flushRow(currentRowBuffer, activeSemester, parsedByCode, pendingTitlePreamble);
                 currentRowBuffer.setLength(0);
+                pendingTitlePreamble.setLength(0);
                 activeSemester = detectedTerm;
                 continue;
             }
 
             if (isCourseRowStart(line)) {
-                flushRow(currentRowBuffer, activeSemester, parsedByCode);
+                flushRow(currentRowBuffer, activeSemester, parsedByCode, pendingTitlePreamble);
                 currentRowBuffer.setLength(0);
                 currentRowBuffer.append(line);
-            } else if (currentRowBuffer.length() > 0 && !isMetadataHeaderLine(line)) {
-                currentRowBuffer.append(' ').append(line);
+            } else if (!isMetadataHeaderLine(line)) {
+                if (currentRowBuffer.length() > 0 && isBufferCompleteStructuredRow(currentRowBuffer)) {
+                    flushRow(currentRowBuffer, activeSemester, parsedByCode, pendingTitlePreamble);
+                    currentRowBuffer.setLength(0);
+                    pendingTitlePreamble.append(line);
+                } else if (currentRowBuffer.length() > 0) {
+                    currentRowBuffer.append(' ').append(line);
+                } else if (!line.matches("^\\d+(?:\\s+\\d+)*$")) {
+                    if (pendingTitlePreamble.length() > 0) {
+                        pendingTitlePreamble.append(' ');
+                    }
+                    pendingTitlePreamble.append(line);
+                }
             }
         }
 
         if (!tableStopped) {
-            flushRow(currentRowBuffer, activeSemester, parsedByCode);
+            flushRow(currentRowBuffer, activeSemester, parsedByCode, pendingTitlePreamble);
         }
 
         return new ParsedTranscriptDocument(
@@ -131,7 +146,24 @@ public class SduTranscriptParser {
         );
     }
 
-    private void flushRow(StringBuilder buffer, String activeSemester, Map<String, ParsedCourseRow> out) {
+    private boolean isBufferCompleteStructuredRow(StringBuilder buffer) {
+        if (buffer == null || buffer.length() == 0) {
+            return false;
+        }
+        String row = buffer.toString().trim().replaceAll("\\s+", " ");
+        Matcher startMatcher = COURSE_ROW_START.matcher(row);
+        if (!startMatcher.matches()) {
+            return false;
+        }
+        String remainder = startMatcher.group(2) != null ? startMatcher.group(2).trim() : "";
+        return !remainder.isEmpty() && tryParseStructuredRow(normalizeCode(startMatcher.group(1)), remainder, "Imported PDF") != null;
+    }
+
+    private void flushRow(
+            StringBuilder buffer,
+            String activeSemester,
+            Map<String, ParsedCourseRow> out,
+            StringBuilder pendingTitlePreamble) {
         if (buffer == null || buffer.length() == 0) {
             return;
         }
@@ -151,12 +183,22 @@ public class SduTranscriptParser {
             return;
         }
 
-        // Normalize Cyrillic lookalikes specifically around trailing grade columns only if needed
         ParsedCourseRow parsed = tryParseStructuredRow(code, remainder, activeSemester);
         if (parsed == null) {
             parsed = tryParseSimpleRow(code, remainder, activeSemester);
         }
         if (parsed != null) {
+            if (!StringUtils.hasText(parsed.title()) && pendingTitlePreamble != null && pendingTitlePreamble.length() > 0) {
+                String fallbackTitle = cleanTitle(pendingTitlePreamble.toString());
+                if (StringUtils.hasText(fallbackTitle)) {
+                    parsed = new ParsedCourseRow(
+                            parsed.code(), fallbackTitle, parsed.internalCredits(), parsed.ects(),
+                            parsed.percent(), parsed.letterGrade(), parsed.semester(), parsed.status());
+                }
+            }
+            if (pendingTitlePreamble != null) {
+                pendingTitlePreamble.setLength(0);
+            }
             out.put(code, parsed);
         }
     }
@@ -164,48 +206,75 @@ public class SduTranscriptParser {
     private ParsedCourseRow tryParseStructuredRow(String code, String remainder, String activeSemester) {
         Matcher graded = GRADED_ROW_PATTERN.matcher(remainder);
         if (graded.matches()) {
-            String title = cleanTitle(graded.group(1));
             int internal = Integer.parseInt(graded.group(2));
             int ects = Integer.parseInt(graded.group(3));
             int percent = Integer.parseInt(graded.group(4));
-            String grade = normalizeCyrillicGradeChars(graded.group(5)).toUpperCase(Locale.ROOT);
-            return new ParsedCourseRow(code, title, internal, ects, percent, grade, activeSemester, "COMPLETED");
+            if (isValidCreditsAndPercent(internal, ects, percent)) {
+                String title = cleanTitle(graded.group(1));
+                if (!StringUtils.hasText(title)) {
+                    String trailing = graded.group(7) != null ? graded.group(7) : graded.group(8);
+                    title = cleanTitle(trailing);
+                }
+                String grade = normalizeCyrillicGradeChars(graded.group(5)).toUpperCase(Locale.ROOT);
+                return new ParsedCourseRow(code, title, internal, ects, percent, grade, activeSemester, "COMPLETED");
+            }
         }
 
         Matcher passPercent = PASS_ROW_WITH_PERCENT_PATTERN.matcher(remainder);
         if (passPercent.matches()) {
-            String title = cleanTitle(passPercent.group(1));
             int internal = Integer.parseInt(passPercent.group(2));
             int ects = Integer.parseInt(passPercent.group(3));
             int percent = Integer.parseInt(passPercent.group(4));
-            String grade = normalizeCyrillicGradeChars(passPercent.group(5)).toUpperCase(Locale.ROOT);
-            return new ParsedCourseRow(code, title, internal, ects, percent, grade, activeSemester, "COMPLETED");
+            if (isValidCreditsAndPercent(internal, ects, percent)) {
+                String title = cleanTitle(passPercent.group(1));
+                if (!StringUtils.hasText(title)) {
+                    title = cleanTitle(passPercent.group(6));
+                }
+                String grade = normalizeCyrillicGradeChars(passPercent.group(5)).toUpperCase(Locale.ROOT);
+                return new ParsedCourseRow(code, title, internal, ects, percent, grade, activeSemester, "COMPLETED");
+            }
         }
 
         Matcher passNoPercent = PASS_ROW_NO_PERCENT_PATTERN.matcher(remainder);
         if (passNoPercent.matches()) {
-            String title = cleanTitle(passNoPercent.group(1));
             int internal = Integer.parseInt(passNoPercent.group(2));
             int ects = Integer.parseInt(passNoPercent.group(3));
-            String grade = normalizeCyrillicGradeChars(passNoPercent.group(4)).toUpperCase(Locale.ROOT);
-            return new ParsedCourseRow(code, title, internal, ects, null, grade, activeSemester, "COMPLETED");
+            if (isValidCreditsAndPercent(internal, ects, null)) {
+                String title = cleanTitle(passNoPercent.group(1));
+                if (!StringUtils.hasText(title)) {
+                    title = cleanTitle(passNoPercent.group(5));
+                }
+                String grade = normalizeCyrillicGradeChars(passNoPercent.group(4)).toUpperCase(Locale.ROOT);
+                return new ParsedCourseRow(code, title, internal, ects, null, grade, activeSemester, "COMPLETED");
+            }
         }
 
         Matcher status = STATUS_ROW_PATTERN.matcher(remainder);
         if (status.matches()) {
-            String title = cleanTitle(status.group(1));
             int internal = Integer.parseInt(status.group(2));
             int ects = Integer.parseInt(status.group(3));
-            String codeStatus = status.group(4).toUpperCase(Locale.ROOT);
-            String semanticStatus = switch (codeStatus) {
-                case "IP" -> "IN_PROGRESS";
-                case "W" -> "WITHDRAWN";
-                default -> "INCOMPLETE";
-            };
-            return new ParsedCourseRow(code, title, internal, ects, null, codeStatus, activeSemester, semanticStatus);
+            if (isValidCreditsAndPercent(internal, ects, null)) {
+                String title = cleanTitle(status.group(1));
+                if (!StringUtils.hasText(title)) {
+                    title = cleanTitle(status.group(5));
+                }
+                String codeStatus = status.group(4).toUpperCase(Locale.ROOT);
+                String semanticStatus = switch (codeStatus) {
+                    case "IP" -> "IN_PROGRESS";
+                    case "W" -> "WITHDRAWN";
+                    default -> "INCOMPLETE";
+                };
+                return new ParsedCourseRow(code, title, internal, ects, null, codeStatus, activeSemester, semanticStatus);
+            }
         }
 
         return null;
+    }
+
+    private boolean isValidCreditsAndPercent(int internal, int ects, Integer percent) {
+        return internal >= 0 && internal <= 15
+                && ects >= 0 && ects <= 15
+                && (percent == null || (percent >= 0 && percent <= 100));
     }
 
     private ParsedCourseRow tryParseSimpleRow(String code, String remainder, String activeSemester) {
@@ -213,7 +282,7 @@ public class SduTranscriptParser {
         String detectedGrade = null;
         int gradeTokenIdx = -1;
         for (int i = tokens.length - 1; i >= 0; i--) {
-            String candidate = tokens[i].trim().toUpperCase(Locale.ROOT);
+            String candidate = normalizeCyrillicGradeChars(tokens[i].trim()).toUpperCase(Locale.ROOT);
             if (VALID_GRADES.contains(candidate)) {
                 detectedGrade = candidate;
                 gradeTokenIdx = i;
@@ -226,7 +295,9 @@ public class SduTranscriptParser {
 
         StringBuilder titleSb = new StringBuilder();
         for (int i = 0; i < gradeTokenIdx; i++) {
-            titleSb.append(tokens[i]).append(' ');
+            if (!tokens[i].matches("^\\d{1,3}(?:\\.\\d{1,2})?$")) {
+                titleSb.append(tokens[i]).append(' ');
+            }
         }
         String title = cleanTitle(titleSb.toString());
         String status = switch (detectedGrade) {
@@ -397,6 +468,9 @@ public class SduTranscriptParser {
         String cleaned = raw.trim().replaceAll("\\s+", " ");
         // Strip leading serial number if stray
         cleaned = cleaned.replaceFirst("^\\d{1,2}\\s+", "");
+        if (cleaned.matches("^[\\d\\s.,/%-]+$")) {
+            return "";
+        }
         return cleaned.length() > 240 ? cleaned.substring(0, 240).trim() : cleaned;
     }
 

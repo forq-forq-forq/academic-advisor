@@ -69,9 +69,41 @@
     gap: 0.3rem;
 }
 
-.kpi-card.highlight {
+.kpi-card.highlight,
+.kpi-card.highlight.gpa-trend-same {
     background: var(--brand-soft);
     border-color: var(--brand-border);
+}
+
+.kpi-card.highlight.gpa-trend-same #projected-gpa-value,
+.kpi-card.highlight.gpa-trend-same .kpi-delta,
+.kpi-card.highlight.gpa-trend-same .kpi-standing {
+    color: var(--brand);
+    border-color: var(--brand-border);
+}
+
+.kpi-card.highlight.gpa-trend-up {
+    background: var(--success-soft);
+    border-color: var(--success-border);
+}
+
+.kpi-card.highlight.gpa-trend-up #projected-gpa-value,
+.kpi-card.highlight.gpa-trend-up .kpi-delta,
+.kpi-card.highlight.gpa-trend-up .kpi-standing {
+    color: var(--success);
+    border-color: var(--success-border);
+}
+
+.kpi-card.highlight.gpa-trend-down {
+    background: var(--danger-soft);
+    border-color: var(--danger-border);
+}
+
+.kpi-card.highlight.gpa-trend-down #projected-gpa-value,
+.kpi-card.highlight.gpa-trend-down .kpi-delta,
+.kpi-card.highlight.gpa-trend-down .kpi-standing {
+    color: var(--danger);
+    border-color: var(--danger-border);
 }
 
 .kpi-label {
@@ -155,6 +187,7 @@
 
 .legend-item { display: inline-flex; align-items: center; gap: 0.3rem; }
 .legend-dot { width: 7px; height: 7px; border-radius: 9999px; }
+.legend-dash { width: 14px; height: 0; border-top: 2px dashed currentColor; display: inline-block; }
 
 .courses-panel-header {
     display: flex;

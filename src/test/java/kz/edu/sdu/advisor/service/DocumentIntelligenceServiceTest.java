@@ -6,7 +6,9 @@ import kz.edu.sdu.advisor.model.dto.JobMatchResultDto;
 import kz.edu.sdu.advisor.model.dto.LanguageExemptionResultDto;
 import kz.edu.sdu.advisor.model.dto.SyllabusAnalysisDto;
 import kz.edu.sdu.advisor.model.dto.TranscriptImportResultDto;
+import kz.edu.sdu.advisor.repository.CourseRepository;
 import kz.edu.sdu.advisor.repository.StudentRepository;
+import kz.edu.sdu.advisor.repository.StudentSyllabusInsightRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +36,12 @@ class DocumentIntelligenceServiceTest {
 
     @Autowired
     private StudentRepository studentRepository;
+
+    @Autowired
+    private CourseRepository courseRepository;
+
+    @Autowired
+    private StudentSyllabusInsightRepository studentSyllabusInsightRepository;
 
     @Autowired
     private TranscriptService transcriptService;
@@ -89,6 +97,20 @@ class DocumentIntelligenceServiceTest {
         assertThat(reloaded.getCatalogYear()).isEqualTo(2024);
         assertThat(reloaded.getEnrolledCourses()).hasSize(8);
         assertThat(transcriptService.getCompletedCourses(reloaded.getId())).hasSize(35);
+
+        // Verify imported extra courses have clean English names and valid ECTS <= 15
+        assertThat(courseRepository.findByCode("MDE003")).isPresent()
+                .get().satisfies(c -> {
+                    assertThat(c.getName()).isEqualTo("General English (Level B1)");
+                    assertThat(c.getCredits()).isEqualTo(6);
+                });
+        assertThat(courseRepository.findByCode("CSS108")).isPresent()
+                .get().satisfies(c -> {
+                    assertThat(c.getName()).isEqualTo("Programming Technologies and Educational Practice");
+                    assertThat(c.getCredits()).isEqualTo(5);
+                });
+        assertThat(courseRepository.findByCode("MDE125")).isPresent()
+                .get().satisfies(c -> assertThat(c.getName()).isEqualTo("Russian Language 1 (Level B2)"));
     }
 
     @Test
@@ -128,6 +150,12 @@ class DocumentIntelligenceServiceTest {
         SyllabusAnalysisDto analysis = documentIntelligenceService.analyzeSyllabus(student, syllabus, "INF345");
         assertThat(analysis.estimatedWeeklyHours()).isBetween(4, 24);
         assertThat(analysis.techStack()).contains("Docker", "Kubernetes", "CI/CD", "Linux", "AWS");
+        assertThat(analysis.matchedCourseCode()).isEqualTo("INF345");
+
+        var inf345 = courseRepository.findByCode("INF345").orElseThrow();
+        assertThat(studentSyllabusInsightRepository
+                .findTopByStudent_IdAndCourse_IdOrderByAnalyzedAtDesc(student.getId(), inf345.getId()))
+                .isPresent();
 
         JobMatchResultDto match = documentIntelligenceService.matchJobDescription(
                 student,

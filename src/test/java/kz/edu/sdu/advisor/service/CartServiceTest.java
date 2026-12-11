@@ -1,11 +1,17 @@
 package kz.edu.sdu.advisor.service;
 
+import jakarta.persistence.EntityManager;
 import kz.edu.sdu.advisor.exception.PrerequisiteNotMetException;
 import kz.edu.sdu.advisor.model.Course;
+import kz.edu.sdu.advisor.model.CourseCompletion;
+import kz.edu.sdu.advisor.model.Student;
 import kz.edu.sdu.advisor.model.dto.CartDto;
+import kz.edu.sdu.advisor.model.dto.CompletedCourseDto;
 import kz.edu.sdu.advisor.model.dto.EnrolledCourseDto;
 import kz.edu.sdu.advisor.repository.CartItemRepository;
+import kz.edu.sdu.advisor.repository.CourseCompletionRepository;
 import kz.edu.sdu.advisor.repository.CourseRepository;
+import kz.edu.sdu.advisor.repository.StudentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,6 +40,18 @@ class CartServiceTest {
 
     @Autowired
     private CourseRepository courseRepository;
+
+    @Autowired
+    private CourseCompletionRepository courseCompletionRepository;
+
+    @Autowired
+    private StudentRepository studentRepository;
+
+    @Autowired
+    private TranscriptService transcriptService;
+
+    @Autowired
+    private EntityManager entityManager;
 
     private Course course2cr;
     private Course course5cr;
@@ -303,5 +321,73 @@ class CartServiceTest {
 
         List<EnrolledCourseDto> enrolledAfterCancel = cartService.cancelEnrolledCourse(STUDENT_ID, inf202.getId());
         assertThat(enrolledAfterCancel).extracting(EnrolledCourseDto::code).doesNotContain("INF202");
+    }
+
+    @Test
+    @DisplayName("Retake & Pass Flow: completed course can be retaken, passed with higher grade, and semester completed in batch")
+    void retakeAndPassCourses_shouldUpdateTranscriptAndGpa() {
+        Course inf106 = courseRepository.findByCode("INF106").orElseThrow();
+        Course css215 = courseRepository.findByCode("CSS215").orElseThrow();
+
+        // Retake completed course INF106 -> cart & enrolled mark retake=true
+        CartDto retakeCart = cartService.addCourse(STUDENT_ID, inf106.getId());
+        assertThat(retakeCart.items()).anyMatch(i -> "INF106".equals(i.code()) && i.retake());
+
+        List<EnrolledCourseDto> enrolled = cartService.enrollCartCourses(STUDENT_ID);
+        assertThat(enrolled).anyMatch(e -> "INF106".equals(e.code()) && e.retake());
+
+        // Pass single enrolled course CSS215 with A
+        CartService.PassCourseResult passRes = cartService.completeEnrolledCourse(
+                STUDENT_ID, css215.getId(), "A", "Fall 2026");
+        assertThat(passRes.enrolledCourses()).extracting(EnrolledCourseDto::code).doesNotContain("CSS215");
+        assertThat(passRes.completedCourseCodes()).contains("CSS215");
+        assertThat(passRes.gpa()).isNotNull();
+
+        // Complete all remaining enrolled courses in batch -> INF106 retake updates transcript
+        CartService.CompleteSemesterResult semRes = cartService.completeAllEnrolledCourses(
+                STUDENT_ID, java.util.Map.of(inf106.getId(), "A"), "Spring 2027");
+        assertThat(semRes.enrolledCourses()).isEmpty();
+        assertThat(semRes.enrolledCredits()).isEqualTo(0);
+        assertThat(semRes.currentSemester()).isEqualTo(4);
+
+        entityManager.flush();
+        entityManager.clear();
+
+        Student reloadedAfterBatch = studentRepository.findByStudentId(STUDENT_ID).orElseThrow();
+        List<CompletedCourseDto> transcriptAfterBatch = transcriptService.getCompletedCourses(reloadedAfterBatch.getId());
+        assertThat(transcriptAfterBatch).anyMatch(c ->
+                "INF106".equals(c.code())
+                        && "A".equals(c.letterGrade())
+                        && "Spring 2027".equals(c.semesterTaken()));
+    }
+
+    @Test
+    @DisplayName("Retake Single Pass: passing a retaken course updates transcript grade, semester, and GPA even when grade changes")
+    void retakeSinglePass_shouldUpdateTranscriptGradeSemesterAndGpa() {
+        Student student = studentRepository.findByStudentId(STUDENT_ID).orElseThrow();
+        Course css105 = courseRepository.findByCode("CSS105").orElseThrow();
+        CourseCompletion initial = courseCompletionRepository
+                .findById(new CourseCompletion.Id(student.getId(), css105.getId()))
+                .orElseThrow();
+        assertThat(initial.getLetterGrade()).isEqualTo("A");
+
+        cartService.addCourse(STUDENT_ID, css105.getId());
+        cartService.enrollCartCourses(STUDENT_ID);
+
+        CartService.PassCourseResult result = cartService.completeEnrolledCourse(
+                STUDENT_ID, css105.getId(), "B", "Spring 2027");
+        assertThat(result.retake()).isTrue();
+        assertThat(result.message()).contains("CSS105").contains("B").contains("Spring 2027");
+
+        entityManager.flush();
+        entityManager.clear();
+
+        Student reloaded = studentRepository.findByStudentId(STUDENT_ID).orElseThrow();
+        List<CompletedCourseDto> completed = transcriptService.getCompletedCourses(reloaded.getId());
+        assertThat(completed).anyMatch(c ->
+                "CSS105".equals(c.code())
+                        && "B".equals(c.letterGrade())
+                        && "Spring 2027".equals(c.semesterTaken()));
+        assertThat(reloaded.getGpa()).isEqualTo(result.gpa());
     }
 }

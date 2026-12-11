@@ -53,15 +53,15 @@
 
     <div class="login-card register-card">
         <h1>Create Student Account</h1>
-        <p class="subtitle">Select your SDU academic program and career target to initialize your dashboard.</p>
+        <p class="subtitle">Enter your 9-digit SDU Student ID and academic program to launch your dashboard immediately.</p>
 
-        <div class="error-msg" th:if="${errors}">
-            <ul>
-                <li th:each="err : ${errors}" th:text="${err}"></li>
-            </ul>
-        </div>
+        <form th:action="@{/register}" method="post" th:object="${registrationForm}" id="registerForm" enctype="multipart/form-data">
+            <div class="error-msg" th:if="${#fields.hasAnyErrors()}">
+                <ul>
+                    <li th:each="err : ${#fields.allErrors()}" th:text="${err}"></li>
+                </ul>
+            </div>
 
-        <form th:action="@{/register}" method="post" th:object="${registrationForm}" id="registerForm">
             <div class="auth-grid-2">
                 <div class="form-group">
                     <label for="fullName">Full Name</label>
@@ -69,15 +69,21 @@
                 </div>
 
                 <div class="form-group">
-                    <label for="studentId">Student ID (optional)</label>
-                    <input type="text" id="studentId" th:field="*{studentId}" placeholder="Auto-filled from email">
+                    <label for="studentId">Student ID (9 digits)</label>
+                    <div class="student-id-email-group">
+                        <input type="text"
+                               id="studentId"
+                               th:field="*{studentId}"
+                               inputmode="numeric"
+                               pattern="\d{9}"
+                               maxlength="9"
+                               placeholder="240103111"
+                               required>
+                        <span class="email-domain-suffix">@sdu.edu.kz</span>
+                    </div>
+                    <span class="field-hint" id="studentId-format-hint">Enter exactly 9 digits (e.g., 240103111).</span>
+                    <div class="field-note">Your SDU email is automatically set to <span id="email-preview-text">your-id@sdu.edu.kz</span>.</div>
                 </div>
-            </div>
-
-            <div class="form-group">
-                <label for="email">SDU Email</label>
-                <input type="email" id="email" th:field="*{email}" placeholder="240103111@sdu.edu.kz" required>
-                <div class="field-note">Student ID defaults to your SDU email prefix if left blank.</div>
             </div>
 
             <div class="auth-grid-2">
@@ -104,15 +110,6 @@
             </div>
 
             <div class="form-group">
-                <label for="catalogYear">Catalog Year</label>
-                <select id="catalogYear" th:field="*{catalogYear}" required>
-                    <option th:each="year : ${catalogYears}"
-                            th:value="${year}"
-                            th:text="${year}"></option>
-                </select>
-            </div>
-
-            <div class="form-group">
                 <label for="careerGoal">Career Aspiration (optional)</label>
                 <input type="text" id="careerGoal" th:field="*{careerGoal}" maxlength="160"
                        placeholder="e.g., AI / Machine Learning Engineer or Backend Software Engineer">
@@ -125,6 +122,15 @@
                     <button type="button" class="aspiration-chip" data-goal="Product &amp; Systems Analyst">Product Analyst</button>
                 </div>
                 <div class="field-note">Guides the AI Copilot when suggesting elective priorities. Editable anytime in Profile.</div>
+            </div>
+
+            <div class="form-group">
+                <label for="transcriptFile">SDU Transcript PDF (optional)</label>
+                <label class="auth-upload-box" for="transcriptFile">
+                    <input type="file" id="transcriptFile" name="transcriptFile" accept=".pdf,.txt,application/pdf,text/plain">
+                    <span id="transcript-file-label">Upload SDU Transcript PDF to auto-import GPA &amp; completed courses</span>
+                </label>
+                <div class="field-note">Optional: pre-populates your completed courses, GPA, and admission year upon sign-up.</div>
             </div>
 
             <div class="auth-grid-2">

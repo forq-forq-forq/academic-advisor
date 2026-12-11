@@ -83,6 +83,8 @@ class GpaControllerTest {
                 .andExpect(view().name("gpa"))
                 .andExpect(model().attributeExists("student", "standing", "simulation", "supportedGrades"))
                 .andExpect(content().string(containsString("GPA Planner")))
+                .andExpect(content().string(containsString("id=\"projected-gpa-card\"")))
+                .andExpect(content().string(not(containsString("id=\"btn-run-simulation\""))))
                 .andExpect(content().string(containsString("INF202")));
 
         mockMvc.perform(post("/gpa/simulate")

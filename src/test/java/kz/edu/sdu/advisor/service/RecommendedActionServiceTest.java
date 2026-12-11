@@ -38,12 +38,12 @@ class RecommendedActionServiceTest {
     private RegistrationPeriodRepository registrationPeriodRepository;
 
     @Test
-    @DisplayName("Active registration period with empty cart recommends building the Fall 2026 plan")
+    @DisplayName("Active registration period with empty cart recommends building the Spring 2027 plan")
     void activeAlertAndEmptyCartRecommendsPlanning() {
         Student student = studentRepository.findByStudentId("240103000").orElseThrow();
         RecommendedActionDto action = recommendedActionService.determineNextAction(student, 41, 20);
 
-        assertThat(action.headline()).isEqualTo("Build your Fall 2026 plan");
+        assertThat(action.headline()).isEqualTo("Build your Spring 2027 plan");
         assertThat(action.ctaLabel()).isEqualTo("Open Planner");
         assertThat(action.ctaUrl()).isEqualTo("/planner");
         assertThat(action.category()).isEqualTo("PLAN_NEXT_TERM");

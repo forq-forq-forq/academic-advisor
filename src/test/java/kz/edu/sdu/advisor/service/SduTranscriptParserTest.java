@@ -231,4 +231,34 @@ class SduTranscriptParserTest {
         assertThat(doc.courses()).anyMatch(c -> "MAT156".equals(c.code()) && "B+".equals(c.letterGrade()));
         assertThat(doc.courses()).anyMatch(c -> "INF345".equals(c.code()) && "IN_PROGRESS".equals(c.status()));
     }
+
+    @Test
+    @DisplayName("Does not misparse percentage scores (92, 99) as ECTS or numeric titles when PDFBox splits multi-line titles")
+    void splitLineLayout_neverConfusesPercentWithEctsOrNumericTitles() {
+        String splitPdfText = """
+                2024 - 2025. 1
+                1 CSS 105 Fundamentals of Programming 3 5 100 A 4 Excellent
+                Общий английский язык (уровень B1)
+                4 MDE 003 5 6 92 P Зачет
+                2024 - 2025. 2
+                1 CSS 108 3 5 99 A 4 Отлично
+                """;
+
+        SduTranscriptParser.ParsedTranscriptDocument doc = parser.parse(splitPdfText);
+        assertThat(doc.courses()).hasSize(3);
+
+        SduTranscriptParser.ParsedCourseRow mde003 = doc.courses().stream()
+                .filter(c -> "MDE003".equals(c.code())).findFirst().orElseThrow();
+        assertThat(mde003.ects()).isEqualTo(6);
+        assertThat(mde003.percent()).isEqualTo(92);
+        assertThat(mde003.letterGrade()).isEqualTo("P");
+        assertThat(mde003.title()).doesNotMatch("^\\d+$");
+
+        SduTranscriptParser.ParsedCourseRow css108 = doc.courses().stream()
+                .filter(c -> "CSS108".equals(c.code())).findFirst().orElseThrow();
+        assertThat(css108.ects()).isEqualTo(5);
+        assertThat(css108.percent()).isEqualTo(99);
+        assertThat(css108.letterGrade()).isEqualTo("A");
+        assertThat(css108.title()).doesNotContain("5 99");
+    }
 }

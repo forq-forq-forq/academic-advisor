@@ -1,5 +1,7 @@
 package kz.edu.sdu.advisor.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import kz.edu.sdu.advisor.model.CartItem;
 import kz.edu.sdu.advisor.model.Course;
 import kz.edu.sdu.advisor.model.CourseCompletion;
@@ -21,6 +23,7 @@ import kz.edu.sdu.advisor.repository.PrerequisiteRepository;
 import kz.edu.sdu.advisor.repository.RoadmapItemRepository;
 import kz.edu.sdu.advisor.repository.StudentRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -33,18 +36,21 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
  * Builds and persists the student's 8-semester degree roadmap (US-18).
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class RoadmapService {
 
     public static final int TOTAL_SEMESTERS = 8;
     public static final int MAX_RECOMMENDED_CREDITS = 30;
+    public static final int FAST_TRACK_MAX_CREDITS = 40;
     public static final String DEFAULT_PACING_STRATEGY = "BALANCED";
 
     private final RoadmapItemRepository roadmapItemRepository;
@@ -54,6 +60,8 @@ public class RoadmapService {
     private final CurriculumCourseRepository curriculumCourseRepository;
     private final PrerequisiteRepository prerequisiteRepository;
     private final CartItemRepository cartItemRepository;
+    private final AiService aiService;
+    private final ObjectMapper objectMapper;
 
     @Transactional
     public RoadmapBoardDto getRoadmap(String studentId) {
@@ -121,6 +129,22 @@ public class RoadmapService {
     }
 
     @Transactional
+    public RoadmapBoardDto resetRoadmap(String studentId) {
+        Student student = studentRepository.findByStudentId(studentId)
+                .orElseThrow(() -> new IllegalArgumentException("Student not found: " + studentId));
+
+        roadmapItemRepository.deleteByStudent_StudentId(studentId);
+        roadmapItemRepository.flush();
+
+        student.setPacingStrategy(DEFAULT_PACING_STRATEGY);
+        studentRepository.save(student);
+
+        List<RoadmapItem> defaults = initializeDefaultRoadmap(student);
+        return buildBoard(student, defaults, DEFAULT_PACING_STRATEGY,
+                "Roadmap restored to default 8-semester SDU curriculum.");
+    }
+
+    @Transactional
     public RoadmapBoardDto applyPacingStrategy(String studentId, String strategy) {
         if (!StringUtils.hasText(strategy)) {
             throw new IllegalArgumentException("Pacing strategy is required.");
@@ -141,20 +165,23 @@ public class RoadmapService {
         int currentSem = clampSemester(student.getCurrentSemester() != null ? student.getCurrentSemester() : 1);
         int futureStart = Math.min(TOTAL_SEMESTERS, currentSem + 1);
 
-        Set<Long> completedIds = student.getCompletedCourses() == null
-                ? Set.of()
-                : student.getCompletedCourses().stream().map(Course::getId).collect(Collectors.toSet());
+        Set<Long> completedIds = resolveCompletedCourseIds(student);
+        Set<String> completedCodes = resolveCompletedCourseCodes(student);
         Set<Long> enrolledIds = student.getEnrolledCourses() == null
                 ? Set.of()
-                : student.getEnrolledCourses().stream().map(Course::getId).collect(Collectors.toSet());
+                : student.getEnrolledCourses().stream()
+                        .filter(Objects::nonNull)
+                        .map(Course::getId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
 
         Map<Long, CurriculumCourse> curriculumByCourseId = loadCurriculumByCourseId(student);
         Map<Long, List<Course>> prereqMap = loadPrerequisiteMap();
 
         Map<Long, Integer> fixedSemesterByCourseId = new HashMap<>();
-        Map<Integer, Integer> semCredits = new HashMap<>();
+        Map<Integer, Integer> fixedSemCredits = new HashMap<>();
         for (int s = 1; s <= TOTAL_SEMESTERS; s++) {
-            semCredits.put(s, 0);
+            fixedSemCredits.put(s, 0);
         }
 
         List<RoadmapItem> movableItems = new ArrayList<>();
@@ -164,60 +191,340 @@ public class RoadmapService {
             int sem = clampSemester(item.getSemester());
             boolean isLocked = completedIds.contains(c.getId())
                     || enrolledIds.contains(c.getId())
-                    || sem <= currentSem;
+                    || (sem <= currentSem && isSeasonCompatible(c, sem));
             if (isLocked) {
                 fixedSemesterByCourseId.put(c.getId(), sem);
-                semCredits.merge(sem, c.getCredits() != null ? c.getCredits() : 0, Integer::sum);
+                fixedSemCredits.merge(sem, c.getCredits() != null ? c.getCredits() : 0, Integer::sum);
             } else {
                 movableItems.add(item);
             }
         }
 
         List<RoadmapItem> orderedMovables = topologicalSortItems(movableItems, prereqMap, curriculumByCourseId);
-        Set<Long> movableIds = orderedMovables.stream()
-                .map(i -> i.getCourse().getId())
-                .collect(Collectors.toSet());
-        Map<Long, Integer> downstreamDepth = computeDownstreamDepths(movableIds, prereqMap);
-        Map<Long, Integer> assignedSemesterByCourseId = new HashMap<>(fixedSemesterByCourseId);
+        Map<Long, Integer> latestValidSemesters = computeLatestValidSemesters(
+                orderedMovables, prereqMap, completedIds, completedCodes);
+
+        // Compute season-strict deterministic baseline placements
+        Map<Long, Integer> chosenByCourseId = computeDeterministicPlacements(
+                normalized,
+                futureStart,
+                fixedSemesterByCourseId,
+                fixedSemCredits,
+                orderedMovables,
+                prereqMap,
+                curriculumByCourseId,
+                latestValidSemesters,
+                completedIds,
+                completedCodes,
+                null
+        );
+
+        String aiRationale = null;
+        if (!orderedMovables.isEmpty()) {
+            GeminiPacingPlan aiPlan = requestGeminiPacingPlan(
+                    student,
+                    normalized,
+                    currentSem,
+                    futureStart,
+                    fixedSemesterByCourseId,
+                    orderedMovables,
+                    prereqMap,
+                    curriculumByCourseId
+            );
+            if (aiPlan != null && !aiPlan.placements().isEmpty()) {
+                Map<Long, Integer> aiChosen = computeDeterministicPlacements(
+                        normalized,
+                        futureStart,
+                        fixedSemesterByCourseId,
+                        fixedSemCredits,
+                        orderedMovables,
+                        prereqMap,
+                        curriculumByCourseId,
+                        latestValidSemesters,
+                        completedIds,
+                        completedCodes,
+                        aiPlan.placements()
+                );
+                if (!"FAST_TRACK".equals(normalized)
+                        || computeYear4Credits(orderedMovables, aiChosen, fixedSemCredits)
+                        <= computeYear4Credits(orderedMovables, chosenByCourseId, fixedSemCredits) + 5) {
+                    chosenByCourseId = aiChosen;
+                    aiRationale = aiPlan.rationale();
+                }
+            }
+        }
 
         for (RoadmapItem item : orderedMovables) {
             Course c = item.getCourse();
-            int credits = c.getCredits() != null ? c.getCredits() : 0;
-            int minSem = futureStart;
-            for (Course req : prereqMap.getOrDefault(c.getId(), List.of())) {
-                if (req == null || req.getId() == null) continue;
-                Integer reqSem = assignedSemesterByCourseId.get(req.getId());
-                if (reqSem != null) {
-                    minSem = Math.max(minSem, Math.min(TOTAL_SEMESTERS, reqSem + 1));
+            if (c != null && c.getId() != null) {
+                Integer chosenSem = chosenByCourseId.get(c.getId());
+                if (chosenSem != null) {
+                    item.setSemester(chosenSem);
                 }
             }
-            int maxSem = Math.max(minSem, TOTAL_SEMESTERS - downstreamDepth.getOrDefault(c.getId(), 0));
-
-            CurriculumCourse cc = curriculumByCourseId.get(c.getId());
-            int recommendedSem = cc != null && cc.getSemester() != null
-                    ? clampSemester(cc.getSemester())
-                    : minSem;
-
-            int chosenSem;
-            if ("FAST_TRACK".equals(normalized)) {
-                chosenSem = chooseFastTrackSemester(c, minSem, maxSem, credits, semCredits);
-            } else {
-                chosenSem = chooseBalancedSemester(c, minSem, maxSem, recommendedSem, credits, semCredits);
-            }
-
-            item.setSemester(chosenSem);
-            assignedSemesterByCourseId.put(c.getId(), chosenSem);
-            semCredits.merge(chosenSem, credits, Integer::sum);
         }
 
         roadmapItemRepository.saveAllAndFlush(currentItems);
         student.setPacingStrategy(normalized);
         studentRepository.save(student);
         List<RoadmapItem> updatedItems = roadmapItemRepository.findByStudent_StudentIdOrderBySemesterAscCourse_CodeAsc(studentId);
-        String summary = "FAST_TRACK".equals(normalized)
-                ? "Fast-track applied: core and eligible courses front-loaded into earlier semesters to free up Year 4 (Semesters 7–8) for an internship."
-                : "Balanced 4-year plan applied: credits distributed evenly across remaining semesters (≤ 30 ECTS target).";
+        String summary;
+        if (StringUtils.hasText(aiRationale)) {
+            summary = aiRationale;
+        } else if ("FAST_TRACK".equals(normalized)) {
+            summary = "Fast-track applied: eligible Fall/Spring courses front-loaded into earlier compatible semesters to free up Year 4 (Semesters 7–8) for an internship with zero season or prerequisite conflicts.";
+        } else {
+            summary = "Balanced 4-year plan applied: credits evenly distributed across season-compatible semesters (≤ 30 ECTS target) with zero season or prerequisite conflicts.";
+        }
         return buildBoard(student, updatedItems, normalized, summary);
+    }
+
+    private Map<Long, Integer> computeDeterministicPlacements(
+            String strategy,
+            int futureStart,
+            Map<Long, Integer> fixedSemesterByCourseId,
+            Map<Integer, Integer> fixedSemCredits,
+            List<RoadmapItem> orderedMovables,
+            Map<Long, List<Course>> prereqMap,
+            Map<Long, CurriculumCourse> curriculumByCourseId,
+            Map<Long, Integer> latestValidSemesters,
+            Set<Long> completedIds,
+            Set<String> completedCodes,
+            Map<String, Integer> aiSuggestedByCode) {
+
+        Map<Long, Integer> assignedSemesterByCourseId = new HashMap<>(fixedSemesterByCourseId);
+        Map<Integer, Integer> semCredits = new HashMap<>(fixedSemCredits);
+        Map<Long, Integer> result = new HashMap<>();
+
+        for (RoadmapItem item : orderedMovables) {
+            Course c = item.getCourse();
+            if (c == null || c.getId() == null) continue;
+            int credits = c.getCredits() != null ? c.getCredits() : 0;
+            int minSem = futureStart;
+            for (Course req : prereqMap.getOrDefault(c.getId(), List.of())) {
+                if (req == null || req.getId() == null) continue;
+                if (CartService.isPrerequisiteSatisfied(req, completedIds, completedCodes)) {
+                    continue;
+                }
+                Integer reqSem = assignedSemesterByCourseId.get(req.getId());
+                if (reqSem != null) {
+                    minSem = Math.max(minSem, Math.min(TOTAL_SEMESTERS, reqSem + 1));
+                }
+            }
+            int latestValid = latestValidSemesters.getOrDefault(c.getId(), TOTAL_SEMESTERS);
+            int maxSem = Math.max(minSem, latestValid);
+
+            CurriculumCourse cc = curriculumByCourseId.get(c.getId());
+            int recommendedSem = cc != null && cc.getSemester() != null
+                    ? clampSemester(cc.getSemester())
+                    : minSem;
+
+            Integer chosenSem = null;
+            if (aiSuggestedByCode != null && c.getCode() != null) {
+                Integer aiSem = aiSuggestedByCode.get(c.getCode().toUpperCase(Locale.ROOT));
+                if (isValidAiPlacement(c, strategy, aiSem, minSem, maxSem, credits, semCredits)) {
+                    chosenSem = aiSem;
+                }
+            }
+            if (chosenSem == null) {
+                if ("FAST_TRACK".equals(strategy)) {
+                    chosenSem = chooseFastTrackSemester(c, minSem, maxSem, credits, semCredits);
+                } else {
+                    chosenSem = chooseBalancedSemester(c, minSem, maxSem, recommendedSem, credits, semCredits);
+                }
+            }
+
+            result.put(c.getId(), chosenSem);
+            assignedSemesterByCourseId.put(c.getId(), chosenSem);
+            semCredits.merge(chosenSem, credits, Integer::sum);
+        }
+        return result;
+    }
+
+    private boolean isValidAiPlacement(
+            Course course,
+            String strategy,
+            Integer aiSem,
+            int minSem,
+            int maxSem,
+            int credits,
+            Map<Integer, Integer> semCredits) {
+        if (aiSem == null || aiSem < minSem || aiSem > maxSem) {
+            return false;
+        }
+        List<Integer> candidates = compatibleSemesters(course, minSem, maxSem);
+        if (!candidates.contains(aiSem)) {
+            return false;
+        }
+        if ("FAST_TRACK".equals(strategy) && isFinalCapstone(course) && candidates.contains(TOTAL_SEMESTERS)) {
+            return aiSem == TOTAL_SEMESTERS;
+        }
+        int loadAfter = semCredits.getOrDefault(aiSem, 0) + credits;
+        if ("FAST_TRACK".equals(strategy)) {
+            if (!isFinalCapstone(course) && aiSem >= 7) {
+                boolean hasPreInternshipRoom = candidates.stream()
+                        .anyMatch(s -> s <= 6 && semCredits.getOrDefault(s, 0) + credits <= 36);
+                if (hasPreInternshipRoom) {
+                    return false;
+                }
+            }
+            int hardCap = FAST_TRACK_MAX_CREDITS;
+            if (loadAfter > hardCap) {
+                return candidates.stream().noneMatch(s -> semCredits.getOrDefault(s, 0) + credits <= hardCap);
+            }
+        } else {
+            int balancedCap = 35;
+            if (loadAfter > balancedCap) {
+                return candidates.stream().noneMatch(s -> semCredits.getOrDefault(s, 0) + credits <= balancedCap);
+            }
+        }
+        return true;
+    }
+
+    private int computeYear4Credits(
+            List<RoadmapItem> movableItems,
+            Map<Long, Integer> placements,
+            Map<Integer, Integer> fixedSemCredits) {
+        int y4 = fixedSemCredits.getOrDefault(7, 0) + fixedSemCredits.getOrDefault(8, 0);
+        for (RoadmapItem item : movableItems) {
+            Course c = item.getCourse();
+            if (c == null || c.getId() == null) continue;
+            Integer sem = placements.get(c.getId());
+            if (sem != null && (sem == 7 || sem == 8)) {
+                y4 += (c.getCredits() != null ? c.getCredits() : 0);
+            }
+        }
+        return y4;
+    }
+
+    private GeminiPacingPlan requestGeminiPacingPlan(
+            Student student,
+            String strategy,
+            int currentSem,
+            int futureStart,
+            Map<Long, Integer> fixedSemesterByCourseId,
+            List<RoadmapItem> orderedMovables,
+            Map<Long, List<Course>> prereqMap,
+            Map<Long, CurriculumCourse> curriculumByCourseId) {
+        try {
+            StringBuilder sb = new StringBuilder();
+            sb.append("You are an SDU University academic advisor optimizing a student's remaining 8-semester degree roadmap.\n");
+            sb.append("Always respond strictly in valid JSON (no markdown code fences) with this exact schema:\n");
+            sb.append("{\"placements\":{\"COURSE_CODE\":semesterInteger},\"rationale\":\"1-2 concise English sentences summarizing how the plan balances season availability, prerequisites, and workload.\"}\n\n");
+            sb.append("HARD CONSTRAINTS (NEVER VIOLATE):\n");
+            sb.append("1. Remaining semesters allowed for movable courses: ").append(futureStart).append(" to ").append(TOTAL_SEMESTERS).append(".\n");
+            sb.append("   Season mapping: Odd semesters (1,3,5,7) = FALL; Even semesters (2,4,6,8) = SPRING.\n");
+            sb.append("2. Season lock: A course with season=FALL MUST ONLY be placed in an ODD semester (1,3,5,7). A course with season=SPRING MUST ONLY be placed in an EVEN semester (2,4,6,8). season=BOTH can go in any remaining semester.\n");
+            sb.append("3. Prerequisites: Every prerequisite course must be in a strictly earlier semester (prereqSem < courseSem).\n");
+            sb.append("4. Strategy objective: ");
+            if ("FAST_TRACK".equals(strategy)) {
+                sb.append("FAST_TRACK — Front-load eligible Fall/Spring courses into Semesters ").append(futureStart).append("–6 (up to 35-40 ECTS/term max) so Year 4 (Semesters 7–8) is as light as possible for an internship, while keeping final capstones (CSS479, INF420) in Semester 8 (Spring).\n");
+            } else {
+                sb.append("BALANCED — Distribute remaining courses evenly (target ≤ 30 ECTS/term, balanced difficulty) across remaining semesters, keeping courses close to their recommended curriculum semester and aligned with the student's career goal.\n");
+            }
+            sb.append("\nSTUDENT PROFILE:\n");
+            sb.append("- Major: ").append(student.getMajor() != null ? student.getMajor().getName() : "Information Systems").append("\n");
+            sb.append("- Career Goal: ").append(StringUtils.hasText(student.getCareerGoal()) ? student.getCareerGoal() : "Software & Information Systems Engineering").append("\n");
+            sb.append("- Current Semester: ").append(currentSem).append("\n");
+
+            sb.append("\nLOCKED / COMPLETED / ENROLLED COURSES (DO NOT MOVE):\n");
+            Map<Long, String> codeById = new HashMap<>();
+            if (student.getCompletedCourses() != null) {
+                for (Course c : student.getCompletedCourses()) {
+                    if (c != null && c.getId() != null) codeById.put(c.getId(), c.getCode());
+                }
+            }
+            if (student.getEnrolledCourses() != null) {
+                for (Course c : student.getEnrolledCourses()) {
+                    if (c != null && c.getId() != null) codeById.put(c.getId(), c.getCode());
+                }
+            }
+            for (RoadmapItem item : orderedMovables) {
+                if (item.getCourse() != null && item.getCourse().getId() != null) {
+                    codeById.put(item.getCourse().getId(), item.getCourse().getCode());
+                }
+            }
+            for (Map.Entry<Long, Integer> entry : fixedSemesterByCourseId.entrySet()) {
+                String code = codeById.get(entry.getKey());
+                if (code != null) {
+                    sb.append("- ").append(code).append(" => Sem ").append(entry.getValue()).append("\n");
+                }
+            }
+
+            sb.append("\nMOVABLE COURSES TO PLACE (code | name | credits | season | difficulty/5 | type | recSem | prereqs):\n");
+            for (RoadmapItem item : orderedMovables) {
+                Course c = item.getCourse();
+                if (c == null || c.getId() == null) continue;
+                CurriculumCourse cc = curriculumByCourseId.get(c.getId());
+                String type = cc != null && cc.getCourseType() != null ? cc.getCourseType() : "ELECTIVE";
+                int recSem = cc != null && cc.getSemester() != null ? clampSemester(cc.getSemester()) : futureStart;
+                String season = StringUtils.hasText(c.getSeason()) ? c.getSeason().toUpperCase(Locale.ROOT) : "BOTH";
+                String prereqs = prereqMap.getOrDefault(c.getId(), List.of()).stream()
+                        .map(Course::getCode)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.joining(","));
+                if (prereqs.isEmpty()) prereqs = "none";
+                sb.append("- ").append(c.getCode())
+                        .append(" | ").append(c.getName())
+                        .append(" | ").append(c.getCredits() != null ? c.getCredits() : 5).append(" ECTS")
+                        .append(" | ").append(season)
+                        .append(" | ").append(c.getDifficulty() != null ? c.getDifficulty() : 3).append("/5")
+                        .append(" | ").append(type)
+                        .append(" | Sem ").append(recSem)
+                        .append(" | prereqs: ").append(prereqs)
+                        .append("\n");
+            }
+
+            String rawReply = aiService.sendPrompt(sb.toString());
+            return parseGeminiPacingPlan(rawReply);
+        } catch (RuntimeException ex) {
+            log.debug("Gemini pacing recommendation unavailable for student {}, using deterministic scheduler: {}",
+                    student.getStudentId(), ex.getMessage());
+            return null;
+        }
+    }
+
+    private GeminiPacingPlan parseGeminiPacingPlan(String rawReply) {
+        if (!StringUtils.hasText(rawReply)) {
+            return null;
+        }
+        String trimmed = rawReply.trim();
+        int firstBrace = trimmed.indexOf('{');
+        int lastBrace = trimmed.lastIndexOf('}');
+        if (firstBrace < 0 || lastBrace <= firstBrace) {
+            return null;
+        }
+        String json = trimmed.substring(firstBrace, lastBrace + 1);
+        try {
+            Map<String, Object> root = objectMapper.readValue(json, new TypeReference<>() {});
+            Object placementsObj = root.get("placements");
+            Map<String, Integer> placements = new HashMap<>();
+            if (placementsObj instanceof Map<?, ?> rawMap) {
+                for (Map.Entry<?, ?> entry : rawMap.entrySet()) {
+                    if (entry.getKey() == null || entry.getValue() == null) continue;
+                    String code = String.valueOf(entry.getKey()).trim().toUpperCase(Locale.ROOT);
+                    Integer sem = null;
+                    if (entry.getValue() instanceof Number n) {
+                        sem = n.intValue();
+                    } else {
+                        try {
+                            sem = Integer.parseInt(String.valueOf(entry.getValue()).trim());
+                        } catch (NumberFormatException ignored) {}
+                    }
+                    if (sem != null && sem >= 1 && sem <= TOTAL_SEMESTERS) {
+                        placements.put(code, sem);
+                    }
+                }
+            }
+            String rationale = root.get("rationale") != null ? String.valueOf(root.get("rationale")).trim() : null;
+            return new GeminiPacingPlan(placements, StringUtils.hasText(rationale) ? rationale : null);
+        } catch (Exception ex) {
+            log.debug("Failed to parse Gemini pacing JSON response: {}", ex.getMessage());
+            return null;
+        }
+    }
+
+    private record GeminiPacingPlan(Map<String, Integer> placements, String rationale) {
     }
 
     private String resolvePacingStrategy(Student student) {
@@ -328,6 +635,84 @@ public class RoadmapService {
         return maxChild;
     }
 
+    private Map<Long, Integer> computeLatestValidSemesters(
+            List<RoadmapItem> movableItems,
+            Map<Long, List<Course>> prereqMap,
+            Set<Long> completedIds,
+            Set<String> completedCodes) {
+        Map<Long, Course> courseById = new HashMap<>();
+        for (RoadmapItem item : movableItems) {
+            Course c = item.getCourse();
+            if (c != null && c.getId() != null) {
+                courseById.put(c.getId(), c);
+            }
+        }
+        Map<Long, List<Long>> dependents = new HashMap<>();
+        for (Long cid : courseById.keySet()) {
+            for (Course req : prereqMap.getOrDefault(cid, List.of())) {
+                if (req == null || req.getId() == null) continue;
+                if (CartService.isPrerequisiteSatisfied(req, completedIds, completedCodes)) continue;
+                if (courseById.containsKey(req.getId())) {
+                    dependents.computeIfAbsent(req.getId(), k -> new ArrayList<>()).add(cid);
+                }
+            }
+        }
+        Map<Long, Integer> memo = new HashMap<>();
+        for (Long cid : courseById.keySet()) {
+            computeLatestValidMemo(cid, courseById, dependents, memo, new HashSet<>());
+        }
+        return memo;
+    }
+
+    private int computeLatestValidMemo(
+            Long courseId,
+            Map<Long, Course> courseById,
+            Map<Long, List<Long>> dependents,
+            Map<Long, Integer> memo,
+            Set<Long> visiting) {
+        if (memo.containsKey(courseId)) {
+            return memo.get(courseId);
+        }
+        if (!visiting.add(courseId)) {
+            return TOTAL_SEMESTERS;
+        }
+        int limit = TOTAL_SEMESTERS;
+        for (Long depId : dependents.getOrDefault(courseId, List.of())) {
+            int depLatest = computeLatestValidMemo(depId, courseById, dependents, memo, visiting);
+            limit = Math.min(limit, depLatest - 1);
+        }
+        visiting.remove(courseId);
+        limit = Math.max(1, limit);
+
+        Course course = courseById.get(courseId);
+        int valid = limit;
+        for (int s = limit; s >= 1; s--) {
+            if (isSeasonCompatible(course, s)) {
+                valid = s;
+                break;
+            }
+        }
+        memo.put(courseId, valid);
+        return valid;
+    }
+
+    private List<Integer> compatibleSemesters(Course course, int minSem, int maxSem) {
+        List<Integer> compatible = new ArrayList<>();
+        for (int s = minSem; s <= maxSem; s++) {
+            if (isSeasonCompatible(course, s)) {
+                compatible.add(s);
+            }
+        }
+        if (!compatible.isEmpty()) {
+            return compatible;
+        }
+        List<Integer> all = new ArrayList<>();
+        for (int s = minSem; s <= maxSem; s++) {
+            all.add(s);
+        }
+        return all;
+    }
+
     private int chooseBalancedSemester(
             Course course,
             int minSem,
@@ -335,20 +720,24 @@ public class RoadmapService {
             int recommendedSem,
             int credits,
             Map<Integer, Integer> semCredits) {
-        int bestSem = minSem;
+        List<Integer> candidates = compatibleSemesters(course, minSem, maxSem);
+        List<Integer> withinTarget = candidates.stream()
+                .filter(s -> semCredits.getOrDefault(s, 0) + credits <= MAX_RECOMMENDED_CREDITS)
+                .toList();
+        List<Integer> pool = withinTarget.isEmpty() ? candidates : withinTarget;
+
+        int clampedRec = Math.min(maxSem, Math.max(minSem, recommendedSem));
+        int bestSem = pool.get(0);
         int bestLoad = Integer.MAX_VALUE;
-        boolean bestSeasonMatch = false;
         int bestDistance = Integer.MAX_VALUE;
 
-        for (int s = minSem; s <= maxSem; s++) {
+        for (int s : pool) {
             int load = semCredits.getOrDefault(s, 0);
-            boolean seasonMatch = isSeasonCompatible(course, s);
-            int distance = Math.abs(s - Math.min(maxSem, Math.max(minSem, recommendedSem)));
+            int distance = Math.abs(s - clampedRec);
             if (load < bestLoad
-                    || (load == bestLoad && seasonMatch && !bestSeasonMatch)
-                    || (load == bestLoad && seasonMatch == bestSeasonMatch && distance < bestDistance)) {
+                    || (load == bestLoad && distance < bestDistance)
+                    || (load == bestLoad && distance == bestDistance && s < bestSem)) {
                 bestLoad = load;
-                bestSeasonMatch = seasonMatch;
                 bestDistance = distance;
                 bestSem = s;
             }
@@ -364,34 +753,54 @@ public class RoadmapService {
         return semesterSeason.equalsIgnoreCase(course.getSeason());
     }
 
+    private boolean isFinalCapstone(Course course) {
+        String code = course != null && course.getCode() != null ? course.getCode().toUpperCase(Locale.ROOT) : "";
+        return "CSS479".equals(code) || "INF420".equals(code);
+    }
+
     private int chooseFastTrackSemester(
             Course course,
             int minSem,
             int maxSem,
             int credits,
             Map<Integer, Integer> semCredits) {
-        String code = course.getCode() != null ? course.getCode().toUpperCase(Locale.ROOT) : "";
-        boolean isFinalCapstone = "CSS479".equals(code) || "INF420".equals(code);
-        if (isFinalCapstone && maxSem == TOTAL_SEMESTERS) {
+        List<Integer> candidates = compatibleSemesters(course, minSem, maxSem);
+        if (isFinalCapstone(course) && candidates.contains(TOTAL_SEMESTERS)) {
             return TOTAL_SEMESTERS;
         }
-        int fastTrackCap = 35;
-        int preInternshipMaxSem = Math.min(maxSem, Math.max(minSem, 6));
-        for (int s = minSem; s <= preInternshipMaxSem; s++) {
-            int load = semCredits.getOrDefault(s, 0);
-            if (load + credits <= fastTrackCap) {
+
+        // Pass 1: front-load into pre-internship semesters (<= 6) up to 36 ECTS
+        for (int s : candidates) {
+            if (s <= 6 && semCredits.getOrDefault(s, 0) + credits <= 36) {
                 return s;
             }
         }
-        for (int s = minSem; s <= maxSem; s++) {
+
+        // Pass 2: use remaining pre-internship capacity up to 40 ECTS (lightest first)
+        Integer bestPreInternship = null;
+        int bestPreLoad = Integer.MAX_VALUE;
+        for (int s : candidates) {
             int load = semCredits.getOrDefault(s, 0);
-            if (load + credits <= MAX_RECOMMENDED_CREDITS) {
+            if (s <= 6 && load + credits <= FAST_TRACK_MAX_CREDITS && load < bestPreLoad) {
+                bestPreLoad = load;
+                bestPreInternship = s;
+            }
+        }
+        if (bestPreInternship != null) {
+            return bestPreInternship;
+        }
+
+        // Pass 3: earliest compatible semester under 30 ECTS
+        for (int s : candidates) {
+            if (semCredits.getOrDefault(s, 0) + credits <= MAX_RECOMMENDED_CREDITS) {
                 return s;
             }
         }
-        int bestSem = minSem;
+
+        // Pass 4: lightest compatible semester
+        int bestSem = candidates.get(0);
         int bestLoad = Integer.MAX_VALUE;
-        for (int s = minSem; s <= maxSem; s++) {
+        for (int s : candidates) {
             int load = semCredits.getOrDefault(s, 0);
             if (load < bestLoad) {
                 bestLoad = load;
@@ -478,13 +887,23 @@ public class RoadmapService {
             final int s = sem;
             boolean emptySem = placedByCourseId.values().stream().noneMatch(item -> item.getSemester() == s);
             if (emptySem) {
+                Course fallback = null;
                 for (CurriculumCourse cc : remainingElectives) {
                     Course c = cc.getCourse();
                     if (!placedByCourseId.containsKey(c.getId())
                             && arePrereqsPlacedBefore(c.getId(), s, prereqMap, placedByCourseId)) {
-                        addPlacement(placedByCourseId, semesterCredits, student, c, s);
-                        break;
+                        if (isSeasonCompatible(c, s)) {
+                            addPlacement(placedByCourseId, semesterCredits, student, c, s);
+                            fallback = null;
+                            break;
+                        }
+                        if (fallback == null) {
+                            fallback = c;
+                        }
                     }
+                }
+                if (fallback != null) {
+                    addPlacement(placedByCourseId, semesterCredits, student, fallback, s);
                 }
             }
         }
@@ -520,12 +939,15 @@ public class RoadmapService {
         Map<Long, CurriculumCourse> curriculumByCourseId = loadCurriculumByCourseId(student);
         Map<Long, List<Course>> prereqMap = loadPrerequisiteMap();
 
-        Set<Long> completedIds = student.getCompletedCourses() == null
-                ? Set.of()
-                : student.getCompletedCourses().stream().map(Course::getId).collect(Collectors.toSet());
+        Set<Long> completedIds = resolveCompletedCourseIds(student);
+        Set<String> completedCodes = resolveCompletedCourseCodes(student);
         Set<Long> enrolledIds = student.getEnrolledCourses() == null
                 ? Set.of()
-                : student.getEnrolledCourses().stream().map(Course::getId).collect(Collectors.toSet());
+                : student.getEnrolledCourses().stream()
+                        .filter(Objects::nonNull)
+                        .map(Course::getId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
 
         Map<Long, Integer> placedSemesterByCourseId = new HashMap<>();
         for (RoadmapItem item : items) {
@@ -582,10 +1004,12 @@ public class RoadmapService {
                 if (!"COMPLETED".equals(status)) {
                     for (Course req : reqs) {
                         if (req == null || req.getId() == null) continue;
-                        if (completedIds.contains(req.getId())) {
-                            Integer reqSem = placedSemesterByCourseId.get(req.getId());
-                            if (reqSem != null && reqSem >= sem) {
-                                violatedPrereqs.add(req.getCode());
+                        if (CartService.isPrerequisiteSatisfied(req, completedIds, completedCodes)) {
+                            if (completedIds.contains(req.getId())) {
+                                Integer reqSem = placedSemesterByCourseId.get(req.getId());
+                                if (reqSem != null && reqSem >= sem) {
+                                    violatedPrereqs.add(req.getCode());
+                                }
                             }
                             continue;
                         }
@@ -662,6 +1086,51 @@ public class RoadmapService {
                 pacingStrategy,
                 pacingSummary
         );
+    }
+
+    private Set<Long> resolveCompletedCourseIds(Student student) {
+        Set<Long> ids = new HashSet<>();
+        if (student == null) {
+            return ids;
+        }
+        if (student.getCompletedCourses() != null) {
+            student.getCompletedCourses().stream()
+                    .filter(Objects::nonNull)
+                    .map(Course::getId)
+                    .filter(Objects::nonNull)
+                    .forEach(ids::add);
+        }
+        if (student.getId() != null) {
+            for (CourseCompletion cc : courseCompletionRepository.findForStudent(student.getId())) {
+                if (cc.getCourse() != null && cc.getCourse().getId() != null) {
+                    ids.add(cc.getCourse().getId());
+                }
+            }
+        }
+        return ids;
+    }
+
+    private Set<String> resolveCompletedCourseCodes(Student student) {
+        Set<String> codes = new HashSet<>();
+        if (student == null) {
+            return codes;
+        }
+        if (student.getCompletedCourses() != null) {
+            student.getCompletedCourses().stream()
+                    .filter(Objects::nonNull)
+                    .map(Course::getCode)
+                    .filter(Objects::nonNull)
+                    .map(code -> code.toUpperCase(Locale.ROOT))
+                    .forEach(codes::add);
+        }
+        if (student.getId() != null) {
+            for (CourseCompletion cc : courseCompletionRepository.findForStudent(student.getId())) {
+                if (cc.getCourse() != null && cc.getCourse().getCode() != null) {
+                    codes.add(cc.getCourse().getCode().toUpperCase(Locale.ROOT));
+                }
+            }
+        }
+        return codes;
     }
 
     private void addPlacement(

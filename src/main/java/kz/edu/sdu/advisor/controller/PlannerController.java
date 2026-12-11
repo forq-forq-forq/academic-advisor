@@ -1,5 +1,7 @@
 package kz.edu.sdu.advisor.controller;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpSession;
 import kz.edu.sdu.advisor.exception.PrerequisiteNotMetException;
 import kz.edu.sdu.advisor.model.Course;
@@ -7,6 +9,7 @@ import kz.edu.sdu.advisor.model.CourseCompletion;
 import kz.edu.sdu.advisor.model.CurriculumCourse;
 import kz.edu.sdu.advisor.model.Prerequisite;
 import kz.edu.sdu.advisor.model.Student;
+import kz.edu.sdu.advisor.model.StudentSyllabusInsight;
 import kz.edu.sdu.advisor.model.dto.AvailableCourseDto;
 import kz.edu.sdu.advisor.model.dto.CartDto;
 import kz.edu.sdu.advisor.model.dto.CourseDetailDto;
@@ -16,10 +19,12 @@ import kz.edu.sdu.advisor.model.dto.PlanDraftDto;
 import kz.edu.sdu.advisor.model.dto.PrerequisiteGraphEdgeDto;
 import kz.edu.sdu.advisor.model.dto.PrerequisiteGraphNodeDto;
 import kz.edu.sdu.advisor.model.dto.RoadmapBoardDto;
+import kz.edu.sdu.advisor.model.dto.SyllabusAnalysisDto;
 import kz.edu.sdu.advisor.repository.CourseCompletionRepository;
 import kz.edu.sdu.advisor.repository.CourseRepository;
 import kz.edu.sdu.advisor.repository.CurriculumCourseRepository;
 import kz.edu.sdu.advisor.repository.PrerequisiteRepository;
+import kz.edu.sdu.advisor.repository.StudentSyllabusInsightRepository;
 import kz.edu.sdu.advisor.service.AuthSessionHelper;
 import kz.edu.sdu.advisor.service.CartService;
 import kz.edu.sdu.advisor.service.PlanDraftService;
@@ -62,6 +67,8 @@ public class PlannerController {
     private final RoadmapService roadmapService;
     private final PlanDraftService planDraftService;
     private final PlanPdfExportService planPdfExportService;
+    private final StudentSyllabusInsightRepository studentSyllabusInsightRepository;
+    private final ObjectMapper objectMapper;
 
     @GetMapping("/planner")
     public String showPlanner(HttpSession session, Model model) {
@@ -176,6 +183,21 @@ public class PlannerController {
         }
         try {
             return ResponseEntity.ok(roadmapService.applyPacingStrategy(studentId, strategy));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/planner/roadmap/reset")
+    @ResponseBody
+    public ResponseEntity<?> resetRoadmap(HttpSession session) {
+        String studentId = resolveStudentId(session);
+        if (studentId == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Session expired. Please log in again."));
+        }
+        try {
+            return ResponseEntity.ok(roadmapService.resetRoadmap(studentId));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
         }
@@ -467,6 +489,34 @@ public class PlannerController {
                 ? course.description()
                 : "SDU curriculum course (" + course.code() + ").";
 
+        SyllabusAnalysisDto syllabusInsight = null;
+        if (student.getId() != null) {
+            StudentSyllabusInsight saved = studentSyllabusInsightRepository
+                    .findTopByStudent_IdAndCourse_IdOrderByAnalyzedAtDesc(student.getId(), courseId)
+                    .orElse(null);
+            if (saved != null) {
+                List<String> stack = (saved.getTechStack() != null && !saved.getTechStack().isBlank())
+                        ? java.util.Arrays.stream(saved.getTechStack().split(","))
+                                .map(String::trim)
+                                .filter(s -> !s.isEmpty())
+                                .toList()
+                        : List.of();
+                syllabusInsight = new SyllabusAnalysisDto(
+                        saved.getFileName(),
+                        saved.getCourseTitle(),
+                        saved.getEstimatedWeeklyHours(),
+                        saved.getEstimatedDifficulty(),
+                        saved.getCareerRelevanceScore(),
+                        stack,
+                        saved.getWorkloadSummary(),
+                        saved.getCareerFitSummary(),
+                        saved.getEngineUsed(),
+                        course.id(),
+                        course.code()
+                );
+            }
+        }
+
         CourseDetailDto detail = new CourseDetailDto(
                 course.id(),
                 course.code(),
@@ -488,7 +538,8 @@ public class PlannerController {
                 course.prerequisitesMet(),
                 course.missingSummary(),
                 graphNodes,
-                graphEdges
+                graphEdges,
+                syllabusInsight
         );
         return ResponseEntity.ok(detail);
     }
@@ -649,7 +700,13 @@ public class PlannerController {
                         Collectors.mapping(Prerequisite::getPrerequisiteCourse, Collectors.toList())
                 ));
 
-        Set<Long> completedIds = resolveCompletedCourses(student).keySet();
+        Map<Long, Course> completedCourseMap = resolveCompletedCourses(student);
+        Set<Long> completedIds = completedCourseMap.keySet();
+        Set<String> completedCodesUpper = completedCourseMap.values().stream()
+                .map(Course::getCode)
+                .filter(Objects::nonNull)
+                .map(code -> code.toUpperCase(Locale.ROOT))
+                .collect(Collectors.toSet());
 
         Set<Long> enrolledIds = student.getEnrolledCourses() == null
                 ? Set.of()
@@ -657,13 +714,11 @@ public class PlannerController {
                         .map(Course::getId)
                         .collect(Collectors.toSet());
 
-        Set<Long> satisfiedIds = new HashSet<>(completedIds);
-
         return allCourses.stream()
                 .map(c -> {
                     List<Course> prereqs = prereqMap.getOrDefault(c.getId(), List.of());
                     List<Course> missing = prereqs.stream()
-                            .filter(p -> !satisfiedIds.contains(p.getId()))
+                            .filter(p -> !CartService.isPrerequisiteSatisfied(p, completedIds, completedCodesUpper))
                             .toList();
                     List<String> prereqCodes = prereqs.stream().map(Course::getCode).toList();
                     List<String> missingCodes = missing.stream().map(Course::getCode).toList();
@@ -897,6 +952,104 @@ public class PlannerController {
                 return "redirect:" + (redirect.startsWith("/") ? redirect : "/" + redirect);
             }
             return ResponseEntity.internalServerError().body(Map.of("error", "Failed to return enrolled courses to cart."));
+        }
+    }
+
+    @PostMapping("/planner/enrolled/pass")
+    public Object passEnrolledCourse(
+            @RequestParam("courseId") Long courseId,
+            @RequestParam(value = "letterGrade", defaultValue = "A") String letterGrade,
+            @RequestParam(value = "semesterTaken", defaultValue = "Fall 2026") String semesterTaken,
+            @RequestParam(value = "redirect", required = false) String redirect,
+            HttpSession session) {
+
+        String studentId = resolveStudentId(session);
+        if (studentId == null) {
+            if (redirect != null && !redirect.isBlank()) {
+                return "redirect:/login";
+            }
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Session expired. Please log in again."));
+        }
+
+        try {
+            CartService.PassCourseResult result = cartService.completeEnrolledCourse(
+                    studentId, courseId, letterGrade, semesterTaken);
+            if (redirect != null && !redirect.isBlank()) {
+                return "redirect:" + (redirect.startsWith("/") ? redirect : "/" + redirect);
+            }
+            return ResponseEntity.ok(Map.of(
+                    "enrolledCourses", result.enrolledCourses(),
+                    "enrolledCredits", result.enrolledCredits(),
+                    "completedCourseCodes", result.completedCourseCodes(),
+                    "gpa", result.gpa() != null ? result.gpa() : 0.0,
+                    "retake", result.retake(),
+                    "message", result.message()
+            ));
+        } catch (IllegalArgumentException ex) {
+            if (redirect != null && !redirect.isBlank()) {
+                return "redirect:" + (redirect.startsWith("/") ? redirect : "/" + redirect);
+            }
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        } catch (Exception ex) {
+            log.error("Error completing enrolled course {} for student {}", courseId, studentId, ex);
+            if (redirect != null && !redirect.isBlank()) {
+                return "redirect:" + (redirect.startsWith("/") ? redirect : "/" + redirect);
+            }
+            return ResponseEntity.internalServerError().body(Map.of("error", "Failed to record course completion."));
+        }
+    }
+
+    @PostMapping("/planner/enrolled/complete-semester")
+    public Object completeAllEnrolledCourses(
+            @RequestParam(value = "semesterTaken", defaultValue = "Fall 2026") String semesterTaken,
+            @RequestParam(value = "gradesJson", required = false) String gradesJson,
+            @RequestParam(value = "redirect", required = false) String redirect,
+            HttpSession session) {
+
+        String studentId = resolveStudentId(session);
+        if (studentId == null) {
+            if (redirect != null && !redirect.isBlank()) {
+                return "redirect:/login";
+            }
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Session expired. Please log in again."));
+        }
+
+        try {
+            Map<Long, String> gradesMap = new HashMap<>();
+            if (gradesJson != null && !gradesJson.isBlank()) {
+                Map<String, String> raw = objectMapper.readValue(gradesJson, new TypeReference<>() {});
+                for (Map.Entry<String, String> entry : raw.entrySet()) {
+                    try {
+                        gradesMap.put(Long.parseLong(entry.getKey()), entry.getValue());
+                    } catch (NumberFormatException ignored) {}
+                }
+            }
+            CartService.CompleteSemesterResult result = cartService.completeAllEnrolledCourses(
+                    studentId, gradesMap, semesterTaken);
+            if (redirect != null && !redirect.isBlank()) {
+                return "redirect:" + (redirect.startsWith("/") ? redirect : "/" + redirect);
+            }
+            return ResponseEntity.ok(Map.of(
+                    "enrolledCourses", result.enrolledCourses(),
+                    "enrolledCredits", result.enrolledCredits(),
+                    "completedCourseCodes", result.completedCourseCodes(),
+                    "gpa", result.gpa() != null ? result.gpa() : 0.0,
+                    "currentSemester", result.currentSemester() != null ? result.currentSemester() : 1,
+                    "message", result.message()
+            ));
+        } catch (IllegalArgumentException ex) {
+            if (redirect != null && !redirect.isBlank()) {
+                return "redirect:" + (redirect.startsWith("/") ? redirect : "/" + redirect);
+            }
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        } catch (Exception ex) {
+            log.error("Error completing semester for student {}", studentId, ex);
+            if (redirect != null && !redirect.isBlank()) {
+                return "redirect:" + (redirect.startsWith("/") ? redirect : "/" + redirect);
+            }
+            return ResponseEntity.internalServerError().body(Map.of("error", "Failed to complete semester."));
         }
     }
 

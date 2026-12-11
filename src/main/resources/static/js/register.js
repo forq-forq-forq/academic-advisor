@@ -1,8 +1,11 @@
 document.addEventListener('DOMContentLoaded', () => {
     const facultySelect = document.getElementById('facultyCode');
     const majorSelect = document.getElementById('majorCode');
-    const emailInput = document.getElementById('email');
     const studentIdInput = document.getElementById('studentId');
+    const studentIdHint = document.getElementById('studentId-format-hint');
+    const emailPreviewText = document.getElementById('email-preview-text');
+    const transcriptFileInput = document.getElementById('transcriptFile');
+    const transcriptFileLabel = document.getElementById('transcript-file-label');
 
     function filterMajors() {
         if (!facultySelect || !majorSelect) return;
@@ -35,11 +38,31 @@ document.addEventListener('DOMContentLoaded', () => {
         facultySelect.selectedIndex = 1;
     }
 
-    if (emailInput && studentIdInput) {
-        emailInput.addEventListener('blur', () => {
-            if (!studentIdInput.value.trim() && emailInput.value.includes('@')) {
-                studentIdInput.value = emailInput.value.split('@')[0].trim();
+    if (studentIdInput) {
+        const syncStudentIdPreview = () => {
+            const digitsOnly = (studentIdInput.value || '').replace(/\D/g, '').slice(0, 9);
+            if (studentIdInput.value !== digitsOnly) {
+                studentIdInput.value = digitsOnly;
             }
+            if (emailPreviewText) {
+                emailPreviewText.textContent = digitsOnly ? (digitsOnly + '@sdu.edu.kz') : 'your-id@sdu.edu.kz';
+            }
+            if (studentIdHint) {
+                const invalid = digitsOnly.length > 0 && digitsOnly.length !== 9;
+                studentIdInput.classList.toggle('input-error', invalid);
+                studentIdHint.classList.toggle('visible', invalid);
+            }
+        };
+        studentIdInput.addEventListener('input', syncStudentIdPreview);
+        syncStudentIdPreview();
+    }
+
+    if (transcriptFileInput && transcriptFileLabel) {
+        transcriptFileInput.addEventListener('change', () => {
+            const f = transcriptFileInput.files && transcriptFileInput.files[0];
+            transcriptFileLabel.textContent = f
+                ? ('Selected: ' + f.name)
+                : 'Upload SDU Transcript PDF to auto-import GPA & completed courses';
         });
     }
 

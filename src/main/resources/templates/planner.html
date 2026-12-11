@@ -114,15 +114,6 @@
                                     title="Confirm staged courses to move them into Currently Enrolled Courses">
                                 Confirm Enrollment
                             </button>
-                            <button type="button"
-                                    id="btn-copy-codes"
-                                    class="btn-copy-codes"
-                                    onclick="copyCartCodes()"
-                                    th:disabled="${cart.empty}"
-                                    th:attr="data-codes=${cart.formattedCodes}"
-                                    title="Copy course codes to clipboard">
-                                Copy Codes
-                            </button>
                             <a th:href="@{/planner/export/pdf(scope='all')}"
                                id="btn-export-pdf"
                                class="btn-copy-codes btn-export-pdf"
@@ -198,6 +189,7 @@
                                 <div class="item-code-credits">
                                     <span class="course-code mono" th:text="${item.code}">CSS215</span>
                                     <span class="credit-tag tabular-nums" th:text="${item.credits + ' ECTS'}">5 ECTS</span>
+                                    <span th:if="${item.retake}" class="badge-retake">Retake</span>
                                 </div>
                                 <span class="course-name" th:text="${item.name}">Course Name</span>
                             </div>
@@ -216,6 +208,14 @@
                             <div class="planner-enrolled-actions">
                                 <span class="enrolled-credit-pill tabular-nums" id="planner-enrolled-credits"
                                       th:text="${(enrolledCredits != null ? enrolledCredits : 0) + ' ECTS'}">0 ECTS</span>
+                                <button type="button"
+                                        id="btn-complete-semester"
+                                        class="btn-complete-semester"
+                                        onclick="openCompleteSemesterModal()"
+                                        th:style="${#lists.isEmpty(enrolledCourses) ? 'display: none;' : 'display: inline-flex;'}"
+                                        title="Mark all currently enrolled courses as completed and enter grades">
+                                    Complete Semester
+                                </button>
                                 <button type="button"
                                         id="btn-return-to-cart"
                                         class="btn-return-cart"
@@ -238,22 +238,33 @@
                             th:style="${#lists.isEmpty(enrolledCourses) ? 'display: none;' : 'display: flex;'}">
                             <li class="cart-item"
                                 th:each="enrolled : ${enrolledCourses}"
-                                th:id="'enrolled-item-' + ${enrolled.id}">
+                                th:id="'enrolled-item-' + ${enrolled.id}"
+                                th:attr="data-course-id=${enrolled.id},data-course-code=${enrolled.code},data-course-name=${enrolled.name},data-credits=${enrolled.credits}">
                                 <div class="item-info">
                                     <div class="item-code-credits">
                                         <span class="course-code mono" th:text="${enrolled.code}">MAT251</span>
                                         <span class="credit-tag tabular-nums" th:text="${enrolled.formattedCredits}">5 ECTS</span>
                                         <span class="badge-enrolled">Enrolled</span>
+                                        <span th:if="${enrolled.retake}" class="badge-retake">Retake</span>
                                     </div>
                                     <span class="course-name" th:text="${enrolled.name}">Course Name</span>
                                 </div>
-                                <button type="button"
-                                        class="btn-cancel-enrolled"
-                                        th:attr="data-course-id=${enrolled.id}"
-                                        onclick="cancelEnrolledCourse(this.getAttribute('data-course-id'))"
-                                        title="Drop enrolled course">
-                                    Drop
-                                </button>
+                                <div class="enrolled-actions-group">
+                                    <button type="button"
+                                            class="btn-pass-enrolled"
+                                            th:attr="data-course-id=${enrolled.id},data-course-code=${enrolled.code},data-course-name=${enrolled.name}"
+                                            onclick="openPassCourseModal(this.getAttribute('data-course-id'), this.getAttribute('data-course-code'), this.getAttribute('data-course-name'))"
+                                            title="Complete this course and record grade">
+                                        Pass
+                                    </button>
+                                    <button type="button"
+                                            class="btn-cancel-enrolled"
+                                            th:attr="data-course-id=${enrolled.id}"
+                                            onclick="cancelEnrolledCourse(this.getAttribute('data-course-id'))"
+                                            title="Drop enrolled course">
+                                        Drop
+                                    </button>
+                                </div>
                             </li>
                         </ul>
                     </div>
@@ -361,6 +372,13 @@
                                     onclick="undoRoadmapMove()"
                                     title="Undo last roadmap move (Cmd/Ctrl+Z)">
                                 Undo ⌘Z
+                            </button>
+                            <button type="button"
+                                    id="btn-reset-roadmap"
+                                    class="btn btn-secondary btn-sm"
+                                    onclick="resetRoadmap()"
+                                    title="Restore all 8 semesters to the default SDU curriculum">
+                                Reset Roadmap
                             </button>
                             <a th:href="@{/planner/export/pdf(scope='roadmap')}"
                                id="btn-export-roadmap-pdf"
@@ -529,7 +547,7 @@
                 <div class="catalog-drawer-header">
                     <div>
                         <h2>Available Courses</h2>
-                        <p class="subtext">Press <kbd class="kbd-hint">/</kbd> to filter or drag onto roadmap</p>
+                        <p class="subtext">Filter catalog or drag courses onto roadmap</p>
                     </div>
                     <div class="catalog-drawer-meta">
                         <span id="catalog-match-count"
@@ -624,7 +642,7 @@
                                 <span class="mono" th:text="${#strings.listJoin(course.prerequisiteCodes, ', ')}">CS101</span>
                                 <span th:if="${!course.prerequisitesMet}"
                                       class="missing-detail"
-                                      th:text="'(' + ${course.missingSummary} + ')'"></span>
+                                      th:text="'· Missing: ' + ${#strings.listJoin(course.missingPrerequisiteCodes, ', ')}"></span>
                             </div>
                         </div>
                         <div class="catalog-item-actions">
@@ -633,11 +651,6 @@
                                     th:attr="data-course-id=${course.id}"
                                     onclick="openCourseDetailModal(this.getAttribute('data-course-id'))"
                                     title="View prerequisite graph, syllabus overview, and difficulty">Details</button>
-                            <button type="button"
-                                    class="btn-explain"
-                                    th:attr="data-course-code=${course.code}"
-                                    onclick="window.openCopilotWithPrompt && window.openCopilotWithPrompt('Explain course ' + this.getAttribute('data-course-code'), true)"
-                                    title="Ask AI Copilot to explain this course">AI</button>
                             <button th:if="${course.enrolled}"
                                     type="button"
                                     class="btn-cancel-enrolled"
@@ -650,6 +663,12 @@
                                     class="btn-add"
                                     th:attr="data-course-id=${course.id}"
                                     onclick="addCourse(this.getAttribute('data-course-id'))">+ Add</button>
+                            <button th:if="${!course.enrolled and !course.inCart and course.completed}"
+                                    type="button"
+                                    class="btn-add btn-retake"
+                                    th:attr="data-course-id=${course.id}"
+                                    onclick="addCourse(this.getAttribute('data-course-id'))"
+                                    title="Retake this completed course to improve your grade">Retake</button>
                         </div>
                     </li>
                 </ul>
@@ -714,12 +733,95 @@
                 <span class="detail-section-label">Unlocks Downstream Courses</span>
                 <div id="detail-unlocks-chain" class="detail-chain-list">None</div>
             </div>
+
+            <div id="detail-syllabus-section" class="detail-section detail-syllabus-section" style="display: none;">
+                <span class="detail-section-label">Your Saved AI Syllabus Insights</span>
+                <div id="detail-syllabus-card" class="detail-syllabus-card"></div>
+            </div>
         </div>
 
         <div class="course-modal-footer">
             <button type="button" id="detail-btn-explain" class="btn btn-ai btn-sm">Ask AI Copilot</button>
             <button type="button" id="detail-btn-add-cart" class="btn btn-brand btn-sm">+ Add to Cart</button>
             <button type="button" class="btn btn-secondary btn-sm" onclick="closeCourseDetailModal()">Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- Pass Single Enrolled Course Modal -->
+<div id="pass-course-modal" class="course-modal-backdrop" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="pass-modal-title">
+    <div class="course-modal-card pass-modal-card">
+        <div class="course-modal-header">
+            <div>
+                <span class="detail-section-label">Record Course Completion</span>
+                <h3 id="pass-modal-title" class="detail-modal-title">Pass Course</h3>
+            </div>
+            <button type="button" class="btn-close-drawer" onclick="closePassCourseModal()" aria-label="Close">✕</button>
+        </div>
+        <div class="course-modal-body">
+            <input type="hidden" id="pass-course-id">
+            <div class="pass-form-group">
+                <label for="pass-letter-grade" class="detail-section-label">Final Letter Grade</label>
+                <select id="pass-letter-grade" class="catalog-select">
+                    <option value="A">A (4.00)</option>
+                    <option value="A-">A- (3.67)</option>
+                    <option value="B+">B+ (3.33)</option>
+                    <option value="B">B (3.00)</option>
+                    <option value="B-">B- (2.67)</option>
+                    <option value="C+">C+ (2.33)</option>
+                    <option value="C">C (2.00)</option>
+                    <option value="C-">C- (1.67)</option>
+                    <option value="D+">D+ (1.33)</option>
+                    <option value="D">D (1.00)</option>
+                    <option value="P">P (Pass — Non-GPA)</option>
+                    <option value="FX">FX (0.00)</option>
+                    <option value="F">F (0.00)</option>
+                </select>
+            </div>
+            <div class="pass-form-group">
+                <label for="pass-semester-taken" class="detail-section-label">Semester Taken</label>
+                <select id="pass-semester-taken" class="catalog-select">
+                    <option value="Fall 2026" selected>Fall 2026</option>
+                    <option value="Spring 2027">Spring 2027</option>
+                    <option value="Spring 2026">Spring 2026</option>
+                    <option value="Fall 2025">Fall 2025</option>
+                    <option value="Spring 2025">Spring 2025</option>
+                    <option value="Fall 2024">Fall 2024</option>
+                </select>
+            </div>
+        </div>
+        <div class="course-modal-footer">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="closePassCourseModal()">Cancel</button>
+            <button type="button" id="btn-confirm-pass-course" class="btn btn-brand btn-sm" onclick="submitPassCourse()">Save Grade &amp; Complete</button>
+        </div>
+    </div>
+</div>
+
+<!-- Complete Full Semester Modal -->
+<div id="complete-semester-modal" class="course-modal-backdrop" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="complete-sem-title">
+    <div class="course-modal-card pass-modal-card">
+        <div class="course-modal-header">
+            <div>
+                <span class="detail-section-label">End-of-Term Completion</span>
+                <h3 id="complete-sem-title" class="detail-modal-title">Complete All Enrolled Courses</h3>
+            </div>
+            <button type="button" class="btn-close-drawer" onclick="closeCompleteSemesterModal()" aria-label="Close">✕</button>
+        </div>
+        <div class="course-modal-body">
+            <div class="pass-form-group">
+                <label for="complete-sem-term" class="detail-section-label">Semester Taken</label>
+                <select id="complete-sem-term" class="catalog-select">
+                    <option value="Fall 2026" selected>Fall 2026</option>
+                    <option value="Spring 2027">Spring 2027</option>
+                    <option value="Spring 2026">Spring 2026</option>
+                    <option value="Fall 2025">Fall 2025</option>
+                </select>
+            </div>
+            <div id="complete-sem-courses-list" class="complete-sem-courses-list"></div>
+        </div>
+        <div class="course-modal-footer">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="closeCompleteSemesterModal()">Cancel</button>
+            <button type="button" id="btn-confirm-complete-sem" class="btn btn-brand btn-sm" onclick="submitCompleteSemester()">Complete Semester</button>
         </div>
     </div>
 </div>

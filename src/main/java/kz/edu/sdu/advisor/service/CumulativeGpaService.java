@@ -28,6 +28,14 @@ public class CumulativeGpaService {
             Map.entry("D+", 133), Map.entry("D", 100),
             Map.entry("F", 0), Map.entry("FX", 0), Map.entry("AW", 0));
 
+    /** Returns hundredth-based SDU GPA points for a letter grade, or null for non-GPA grades (P, NP, IP, W, I). */
+    public Integer gradePoints(String letterGrade) {
+        if (letterGrade == null) {
+            return null;
+        }
+        return POINTS.get(letterGrade.trim().toUpperCase(Locale.ROOT));
+    }
+
     /** Returns null when no eligible graded credits exist, rather than a misleading 0.00. */
     public Double calculate(List<CompletedCourseDto> completedCourses) {
         if (completedCourses == null || completedCourses.isEmpty()) {

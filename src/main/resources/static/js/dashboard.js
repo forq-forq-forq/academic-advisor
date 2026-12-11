@@ -14,7 +14,7 @@
         const w = 420;
         const h = 190;
         const padL = 34;
-        const padR = 16;
+        const padR = 26;
         const padT = 18;
         const padB = 34;
         const plotW = w - padL - padR;
@@ -69,7 +69,9 @@
         cumCoords.forEach((pt) => {
             const fillColor = pt.p.projected ? '#6366F1' : 'var(--brand)';
             const label = pt.p.semester || '';
-            const shortLabel = label.replace('Spring ', 'Sp ').replace('Fall ', 'Fa ').replace('Summer ', 'Su ');
+            const shortLabel = pt.p.projected
+                ? 'Projected'
+                : label.replace('Spring ', 'Sp ').replace('Fall ', 'Fa ').replace('Summer ', 'Su ');
             const cumStr = Number(pt.p.cumulativeGpa).toFixed(2);
             const termStr = Number(pt.p.semesterGpa).toFixed(2);
 
@@ -85,10 +87,10 @@
 
         const hasProjected = points.some(p => p.projected);
         const legend = `<div class="chart-legend">
-            <span class="legend-item"><span class="legend-dot" style="background: var(--brand);"></span>Cumulative GPA</span>
-            ${hasProjected ? '<span class="legend-item"><span class="legend-dot" style="background: #6366F1;"></span>Simulated Term</span>' : ''}
-            <span class="legend-item"><span class="legend-dot" style="background: var(--gold);"></span>3.00 Scholarship</span>
-            <span class="legend-item"><span class="legend-dot" style="background: var(--danger);"></span>2.00 Probation</span>
+            <span class="legend-item"><span class="legend-dot" style="background: var(--brand);"></span>Actual Cumulative</span>
+            ${hasProjected ? '<span class="legend-item"><span class="legend-dot" style="background: #6366F1;"></span>Projected (Simulator)</span>' : ''}
+            <span class="legend-item"><span class="legend-dash" style="border-color: var(--gold);"></span>3.00 Scholarship min</span>
+            <span class="legend-item"><span class="legend-dash" style="border-color: var(--danger);"></span>2.00 Probation limit</span>
         </div>`;
 
         container.innerHTML = svg + legend;
@@ -112,6 +114,139 @@
                 if (typeof window.openCopilotWithPrompt === 'function') {
                     window.openCopilotWithPrompt('Build my next semester', true);
                 }
+            });
+        }
+
+        // Dashboard Pass Course Modal
+        const passModal = document.getElementById('dash-pass-modal');
+        const passCourseIdInput = document.getElementById('dash-pass-course-id');
+        const passTitle = document.getElementById('dash-pass-title');
+        const passSubmit = document.getElementById('dash-pass-submit');
+        const closePassModal = () => { if (passModal) passModal.style.display = 'none'; };
+
+        document.querySelectorAll('.dash-pass-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (!passModal) return;
+                const cid = btn.getAttribute('data-course-id');
+                const code = btn.getAttribute('data-course-code') || '';
+                const name = btn.getAttribute('data-course-name') || '';
+                if (passCourseIdInput) passCourseIdInput.value = cid || '';
+                if (passTitle) passTitle.textContent = (code ? code + ' — ' : '') + (name || 'Pass Course');
+                passModal.style.display = 'flex';
+            });
+        });
+
+        document.getElementById('dash-pass-close')?.addEventListener('click', closePassModal);
+        document.getElementById('dash-pass-cancel')?.addEventListener('click', closePassModal);
+        passModal?.addEventListener('click', (e) => { if (e.target === passModal) closePassModal(); });
+
+        if (passSubmit) {
+            passSubmit.addEventListener('click', () => {
+                const courseId = passCourseIdInput?.value;
+                const letterGrade = document.getElementById('dash-pass-grade')?.value || 'A';
+                const semesterTaken = document.getElementById('dash-pass-semester')?.value || 'Fall 2026';
+                if (!courseId) return;
+                passSubmit.disabled = true;
+
+                const body = new URLSearchParams({ courseId, letterGrade, semesterTaken });
+                fetch('/planner/enrolled/pass', {
+                    method: 'POST',
+                    headers: Object.assign(
+                        { 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+                        window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {}
+                    ),
+                    body: body.toString()
+                })
+                    .then(async res => {
+                        if (res.status === 401) { window.location.href = '/login'; return null; }
+                        return res.json().then(d => ({ ok: res.ok, d }));
+                    })
+                    .then(payload => {
+                        if (!payload) return;
+                        if (!payload.ok) {
+                            if (window.showToast) window.showToast(payload.d.error || 'Could not save grade.', 'error');
+                            return;
+                        }
+                        closePassModal();
+                        if (window.showToast) window.showToast(payload.d.message || 'Course completed!', 'success');
+                        setTimeout(() => window.location.reload(), 400);
+                    })
+                    .catch(() => {
+                        if (window.showToast) window.showToast('Network error while recording completion.', 'error');
+                    })
+                    .finally(() => { passSubmit.disabled = false; });
+            });
+        }
+
+        // Dashboard Complete Full Semester Modal
+        const semModal = document.getElementById('dash-complete-sem-modal');
+        const semList = document.getElementById('dash-complete-sem-list');
+        const semBtn = document.getElementById('dash-btn-complete-semester');
+        const semSubmit = document.getElementById('dash-complete-sem-submit');
+        const closeSemModal = () => { if (semModal) semModal.style.display = 'none'; };
+
+        if (semBtn && semModal && semList) {
+            semBtn.addEventListener('click', () => {
+                const items = Array.from(document.querySelectorAll('#enrolled-courses-list .enrolled-item'));
+                if (items.length === 0) return;
+                const gradeOpts = ['A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D+', 'D', 'P', 'FX', 'F']
+                    .map(g => `<option value="${g}">${g}</option>`).join('');
+                semList.innerHTML = items.map(li => {
+                    const cid = li.getAttribute('data-course-id') || '';
+                    const code = li.getAttribute('data-course-code') || '';
+                    const name = li.getAttribute('data-course-name') || '';
+                    return `<div class="dash-complete-sem-row">
+                        <div class="dash-complete-sem-info">
+                            <strong class="enrolled-course-code mono">${window.escapeHtml(code)}</strong>
+                            <span class="enrolled-course-name">${window.escapeHtml(name)}</span>
+                        </div>
+                        <select class="form-control dash-select dash-complete-sem-grade" data-course-id="${window.escapeHtml(cid)}">${gradeOpts}</select>
+                    </div>`;
+                }).join('');
+                semModal.style.display = 'flex';
+            });
+        }
+
+        document.getElementById('dash-complete-sem-close')?.addEventListener('click', closeSemModal);
+        document.getElementById('dash-complete-sem-cancel')?.addEventListener('click', closeSemModal);
+        semModal?.addEventListener('click', (e) => { if (e.target === semModal) closeSemModal(); });
+
+        if (semSubmit) {
+            semSubmit.addEventListener('click', () => {
+                const semesterTaken = document.getElementById('dash-complete-sem-term')?.value || 'Fall 2026';
+                const grades = {};
+                document.querySelectorAll('#dash-complete-sem-list .dash-complete-sem-grade').forEach(sel => {
+                    const cid = sel.getAttribute('data-course-id');
+                    if (cid) grades[cid] = sel.value || 'A';
+                });
+                semSubmit.disabled = true;
+                const body = new URLSearchParams({ semesterTaken, gradesJson: JSON.stringify(grades) });
+                fetch('/planner/enrolled/complete-semester', {
+                    method: 'POST',
+                    headers: Object.assign(
+                        { 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+                        window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {}
+                    ),
+                    body: body.toString()
+                })
+                    .then(async res => {
+                        if (res.status === 401) { window.location.href = '/login'; return null; }
+                        return res.json().then(d => ({ ok: res.ok, d }));
+                    })
+                    .then(payload => {
+                        if (!payload) return;
+                        if (!payload.ok) {
+                            if (window.showToast) window.showToast(payload.d.error || 'Could not complete semester.', 'error');
+                            return;
+                        }
+                        closeSemModal();
+                        if (window.showToast) window.showToast(payload.d.message || 'Semester completed!', 'success');
+                        setTimeout(() => window.location.reload(), 400);
+                    })
+                    .catch(() => {
+                        if (window.showToast) window.showToast('Network error while completing semester.', 'error');
+                    })
+                    .finally(() => { semSubmit.disabled = false; });
             });
         }
     });

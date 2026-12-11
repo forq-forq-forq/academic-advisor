@@ -148,4 +148,22 @@ class GpaSimulationServiceTest {
         assertThat(risks).anyMatch(r -> "MDE163".equals(r.code()) && "SAFE".equals(r.riskTier()));
         assertThat(risks).allMatch(r -> r.estimatedWeeklyHours() > 0);
     }
+
+    @Test
+    @DisplayName("US-28: unreachable 1-term target GPA caps requiredSemesterGpa at 4.00 and never outputs > 4.00")
+    void targetGpaUnreachableInOneTerm_neverOutputsImpossibleSemesterGpa() {
+        cartItemRepository.deleteAll();
+        Course inf202 = courseRepository.findByCode("INF202").orElseThrow();
+        cartService.addCourse("240103000", inf202.getId());
+
+        Student student = studentRepository.findByStudentId("240103000").orElseThrow();
+        jdbcTemplate.update("update student_courses set letter_grade = 'B+' where student_id = ?", student.getId());
+        entityManager.clear();
+
+        var targetPlan = gpaSimulationService.calculateTargetGpaPlan("240103000", 3.55);
+        assertThat(targetPlan.achievableThisSemester()).isFalse();
+        assertThat(targetPlan.requiredSemesterGpa()).isLessThanOrEqualTo(4.00);
+        assertThat(targetPlan.minimumUniformGrade()).contains("Max 4.00");
+        assertThat(targetPlan.summaryMessage()).contains("Cannot reach 3.55 in one semester");
+    }
 }

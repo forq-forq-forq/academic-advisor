@@ -13,16 +13,18 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.MockMvc;
 
-import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.hasSize;
+import java.nio.charset.StandardCharsets;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -31,11 +33,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class RegistrationControllerTest {
 
-    private static final String EMAIL = "us01-registration@sdu.edu.kz";
+    private static final String STUDENT_ID = "240103888";
+    private static final String EMAIL = "240103888@sdu.edu.kz";
     private static final String PASSWORD = "SecurePass123!";
     private static final String FACULTY_CODE = "SITAM";
     private static final String MAJOR_CODE = "IS";
-    private static final String CATALOG_YEAR = "2024";
 
     @Autowired
     private MockMvc mockMvc;
@@ -59,83 +61,124 @@ class RegistrationControllerTest {
     void cleanUpTestAccount() {
         studentRepository.findByEmailIgnoreCase(EMAIL).ifPresent(studentRepository::delete);
         studentAccountRepository.findByEmailIgnoreCase(EMAIL).ifPresent(studentAccountRepository::delete);
-        studentRepository.findByStudentId("us01-registration").ifPresent(studentRepository::delete);
-        studentAccountRepository.findByStudentId("us01-registration").ifPresent(studentAccountRepository::delete);
+        studentRepository.findByStudentId(STUDENT_ID).ifPresent(studentRepository::delete);
+        studentAccountRepository.findByStudentId(STUDENT_ID).ifPresent(studentAccountRepository::delete);
+        studentRepository.findByStudentId("240103999").ifPresent(studentRepository::delete);
+        studentAccountRepository.findByStudentId("240103999").ifPresent(studentAccountRepository::delete);
     }
 
     @Test
-    void registerWithValidDetails_shouldPersistSelectionAndLoadCurriculum() throws Exception {
-        MvcResult result = mockMvc.perform(post("/register")
-                        .param("email", EMAIL)
+    void getRegister_rendersSingleStudentIdWithAutoEmailSuffixAndNoCatalogYear() throws Exception {
+        mockMvc.perform(get("/register"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("@sdu.edu.kz")))
+                .andExpect(content().string(containsString("transcriptFile")))
+                .andExpect(content().string(not(containsString("id=\"catalogYear\""))));
+    }
+
+    @Test
+    void registerWithValid9DigitStudentId_shouldAutoGenerateEmailCatalogYearAndAutoLoginToDashboard() throws Exception {
+        mockMvc.perform(post("/register")
+                        .param("studentId", STUDENT_ID)
                         .param("password", PASSWORD)
                         .param("confirmPassword", PASSWORD)
                         .param("facultyCode", FACULTY_CODE)
-                        .param("majorCode", MAJOR_CODE)
-                        .param("catalogYear", CATALOG_YEAR))
+                        .param("majorCode", MAJOR_CODE))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/register/success"))
-                .andReturn();
+                .andExpect(redirectedUrl("/dashboard"))
+                .andExpect(request().sessionAttribute("authenticatedStudentId", STUDENT_ID));
 
-        StudentAccount savedAccount = studentAccountRepository.findByEmailIgnoreCase(EMAIL).orElseThrow();
+        StudentAccount savedAccount = studentAccountRepository.findByStudentId(STUDENT_ID).orElseThrow();
         assertThat(savedAccount.getPasswordHash()).isNotEqualTo(PASSWORD);
         assertThat(passwordEncoder.matches(PASSWORD, savedAccount.getPasswordHash())).isTrue();
         assertThat(savedAccount.getMajor().getCode()).isEqualTo(MAJOR_CODE);
         assertThat(savedAccount.getCatalogYear()).isEqualTo(2024);
-        assertThat(savedAccount.getStudentId()).isEqualTo("us01-registration");
+        assertThat(savedAccount.getEmail()).isEqualTo(EMAIL);
 
-        Student savedStudent = studentRepository.findByStudentId("us01-registration").orElseThrow();
-        assertThat(savedStudent.getEmail()).isEqualTo(EMAIL.toLowerCase());
+        Student savedStudent = studentRepository.findByStudentId(STUDENT_ID).orElseThrow();
+        assertThat(savedStudent.getEmail()).isEqualTo(EMAIL);
+        assertThat(savedStudent.getCatalogYear()).isEqualTo(2024);
         assertThat(savedStudent.getAccount().getId()).isEqualTo(savedAccount.getId());
-
-        MockHttpSession session = (MockHttpSession) result.getRequest().getSession(false);
-        mockMvc.perform(get("/register/success").session(session))
-                .andExpect(status().isOk())
-                .andExpect(view().name("registration-success"))
-                .andExpect(model().attribute("curriculum", hasSize(98)))
-                .andExpect(content().string(containsString("Your Student ID is")))
-                .andExpect(content().string(containsString("us01-registration")))
-                .andExpect(content().string(containsString("Semester")));
     }
 
     @Test
-    void registerWithValidDetails_shouldAllowImmediateLoginWithExtractedStudentId() throws Exception {
-        mockMvc.perform(post("/register")
-                        .param("email", EMAIL)
+    void registerWithOptionalTranscriptUpload_shouldAutoImportCoursesAndLoginToDashboard() throws Exception {
+        String transcriptContent = """
+                ACADEMIC TRANSCRIPT
+                Admission Date : 23.08.2024
+                2024 - 2025. 1
+                1 CSS 105 Fundamentals of Programming 3 5 100 A 4.00 Excellent
+                2 INF 106 Information and Communication Technologies 3 5 90 A- 3.67 Excellent
+                """;
+        MockMultipartFile transcriptFile = new MockMultipartFile(
+                "transcriptFile", "transcript.txt", "text/plain",
+                transcriptContent.getBytes(StandardCharsets.UTF_8));
+
+        mockMvc.perform(multipart("/register")
+                        .file(transcriptFile)
+                        .param("fullName", "Damir Kassym")
+                        .param("studentId", STUDENT_ID)
                         .param("password", PASSWORD)
                         .param("confirmPassword", PASSWORD)
                         .param("facultyCode", FACULTY_CODE)
-                        .param("majorCode", MAJOR_CODE)
-                        .param("catalogYear", CATALOG_YEAR))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/register/success"));
-
-        mockMvc.perform(post("/login")
-                        .param("studentId", "us01-registration")
-                        .param("password", PASSWORD))
+                        .param("majorCode", MAJOR_CODE))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/dashboard"))
-                .andExpect(request().sessionAttribute("authenticatedStudentId", "us01-registration"));
+                .andExpect(request().sessionAttribute("authenticatedStudentId", STUDENT_ID));
+
+        Student savedStudent = studentRepository.findByStudentId(STUDENT_ID).orElseThrow();
+        assertThat(savedStudent.getGpa()).isGreaterThan(3.5);
     }
 
     @Test
-    void registerWithNonUniversityEmail_shouldShowValidationError() throws Exception {
+    void registerWithValidDetails_shouldAllowSubsequentLoginByStudentIdOrGeneratedEmail() throws Exception {
         mockMvc.perform(post("/register")
-                        .param("email", "student@example.com")
+                        .param("studentId", STUDENT_ID)
                         .param("password", PASSWORD)
-                        .param("confirmPassword", PASSWORD))
+                        .param("confirmPassword", PASSWORD)
+                        .param("facultyCode", FACULTY_CODE)
+                        .param("majorCode", MAJOR_CODE))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard"));
+
+        mockMvc.perform(post("/login")
+                        .param("studentId", STUDENT_ID)
+                        .param("password", PASSWORD))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard"))
+                .andExpect(request().sessionAttribute("authenticatedStudentId", STUDENT_ID));
+
+        mockMvc.perform(post("/login")
+                        .param("studentId", EMAIL)
+                        .param("password", PASSWORD))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard"))
+                .andExpect(request().sessionAttribute("authenticatedStudentId", STUDENT_ID));
+    }
+
+    @Test
+    void registerWithInvalidNon9DigitStudentId_shouldShowValidationError() throws Exception {
+        mockMvc.perform(post("/register")
+                        .param("studentId", "240103")
+                        .param("password", PASSWORD)
+                        .param("confirmPassword", PASSWORD)
+                        .param("facultyCode", FACULTY_CODE)
+                        .param("majorCode", MAJOR_CODE))
                 .andExpect(status().isOk())
                 .andExpect(view().name("register"))
-                .andExpect(model().attributeHasFieldErrors("registrationForm", "email"));
+                .andExpect(model().attributeHasFieldErrors("registrationForm", "studentId"));
 
-        assertThat(studentAccountRepository.findByEmailIgnoreCase("student@example.com")).isEmpty();
+        assertThat(studentAccountRepository.findByStudentId("240103")).isEmpty();
     }
 
     @Test
     void registerWithMismatchedPasswords_shouldShowValidationError() throws Exception {
         mockMvc.perform(post("/register")
-                        .param("email", EMAIL)
+                        .param("studentId", STUDENT_ID)
                         .param("password", PASSWORD)
-                        .param("confirmPassword", "DifferentPass123!"))
+                        .param("confirmPassword", "DifferentPass123!")
+                        .param("facultyCode", FACULTY_CODE)
+                        .param("majorCode", MAJOR_CODE))
                 .andExpect(status().isOk())
                 .andExpect(view().name("register"))
                 .andExpect(model().attributeHasFieldErrors("registrationForm", "confirmPassword"));
@@ -144,31 +187,36 @@ class RegistrationControllerTest {
     @Test
     void registerWithWeakPassword_shouldShowValidationError() throws Exception {
         mockMvc.perform(post("/register")
-                        .param("email", EMAIL)
+                        .param("studentId", STUDENT_ID)
                         .param("password", "weakpassword")
-                        .param("confirmPassword", "weakpassword"))
+                        .param("confirmPassword", "weakpassword")
+                        .param("facultyCode", FACULTY_CODE)
+                        .param("majorCode", MAJOR_CODE))
                 .andExpect(status().isOk())
                 .andExpect(view().name("register"))
                 .andExpect(model().attributeHasFieldErrors("registrationForm", "password"));
     }
 
     @Test
-    void registerWithAlreadyRegisteredEmail_shouldNotCreateAnotherAccount() throws Exception {
+    void registerWithAlreadyRegisteredStudentId_shouldNotCreateAnotherAccount() throws Exception {
         StudentAccount existingAccount = new StudentAccount();
+        existingAccount.setStudentId(STUDENT_ID);
         existingAccount.setEmail(EMAIL);
         existingAccount.setPasswordHash(passwordEncoder.encode(PASSWORD));
         studentAccountRepository.save(existingAccount);
 
         mockMvc.perform(post("/register")
-                        .param("email", EMAIL.toUpperCase())
+                        .param("studentId", STUDENT_ID)
                         .param("password", PASSWORD)
-                        .param("confirmPassword", PASSWORD))
+                        .param("confirmPassword", PASSWORD)
+                        .param("facultyCode", FACULTY_CODE)
+                        .param("majorCode", MAJOR_CODE))
                 .andExpect(status().isOk())
                 .andExpect(view().name("register"))
-                .andExpect(model().attributeHasFieldErrors("registrationForm", "email"));
+                .andExpect(model().attributeHasFieldErrors("registrationForm", "studentId"));
 
         assertThat(studentAccountRepository.findAll().stream()
-                .filter(account -> EMAIL.equalsIgnoreCase(account.getEmail())))
+                .filter(account -> STUDENT_ID.equals(account.getStudentId())))
                 .hasSize(1);
     }
 
@@ -179,17 +227,16 @@ class RegistrationControllerTest {
 
         try {
             mockMvc.perform(post("/register")
-                            .param("email", EMAIL)
+                            .param("studentId", STUDENT_ID)
                             .param("password", PASSWORD)
                             .param("confirmPassword", PASSWORD)
                             .param("facultyCode", FACULTY_CODE)
-                            .param("majorCode", "OTHER-IS")
-                            .param("catalogYear", CATALOG_YEAR))
+                            .param("majorCode", "OTHER-IS"))
                     .andExpect(status().isOk())
                     .andExpect(view().name("register"))
                     .andExpect(model().attributeHasFieldErrors("registrationForm", "majorCode"));
 
-            assertThat(studentAccountRepository.findByEmailIgnoreCase(EMAIL)).isEmpty();
+            assertThat(studentAccountRepository.findByStudentId(STUDENT_ID)).isEmpty();
         } finally {
             majorRepository.delete(otherMajor);
             facultyRepository.delete(otherFaculty);
@@ -197,38 +244,19 @@ class RegistrationControllerTest {
     }
 
     @Test
-    void registerWithUnsupportedCatalogYear_shouldShowSelectionError() throws Exception {
+    void registerWithExplicitEmailMismatchingStudentId_shouldShowValidationError() throws Exception {
         mockMvc.perform(post("/register")
-                        .param("email", EMAIL)
+                        .param("studentId", STUDENT_ID)
+                        .param("email", "other@sdu.edu.kz")
                         .param("password", PASSWORD)
                         .param("confirmPassword", PASSWORD)
                         .param("facultyCode", FACULTY_CODE)
-                        .param("majorCode", MAJOR_CODE)
-                        .param("catalogYear", "2021"))
+                        .param("majorCode", MAJOR_CODE))
                 .andExpect(status().isOk())
                 .andExpect(view().name("register"))
-                .andExpect(model().attributeHasFieldErrors("registrationForm", "catalogYear"));
+                .andExpect(model().attributeHasFieldErrors("registrationForm", "email"));
 
-        assertThat(studentAccountRepository.findByEmailIgnoreCase(EMAIL)).isEmpty();
-    }
-
-    @Test
-    void registerWithEmailOnExistingStudentRecord_shouldNotCreateAccount() throws Exception {
-        Student existingStudent = new Student();
-        existingStudent.setStudentId("existing-us01-student");
-        existingStudent.setName("Existing Student");
-        existingStudent.setEmail(EMAIL);
-        studentRepository.save(existingStudent);
-
-        mockMvc.perform(post("/register")
-                .param("email", EMAIL)
-                .param("password", PASSWORD)
-                .param("confirmPassword", PASSWORD))
-            .andExpect(status().isOk())
-            .andExpect(view().name("register"))
-            .andExpect(model().attributeHasFieldErrors("registrationForm", "email"));
-
-        assertThat(studentAccountRepository.findByEmailIgnoreCase(EMAIL)).isEmpty();
+        assertThat(studentAccountRepository.findByStudentId(STUDENT_ID)).isEmpty();
     }
 
     @Test
@@ -236,21 +264,20 @@ class RegistrationControllerTest {
         mockMvc.perform(post("/register")
                         .param("fullName", "Aruzhan Serikova")
                         .param("studentId", "240103999")
-                        .param("email", EMAIL)
                         .param("password", PASSWORD)
                         .param("confirmPassword", PASSWORD)
                         .param("facultyCode", FACULTY_CODE)
                         .param("majorCode", MAJOR_CODE)
-                        .param("catalogYear", CATALOG_YEAR)
                         .param("careerGoal", "Backend Engineer"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/register/success"));
+                .andExpect(redirectedUrl("/dashboard"));
 
         Student savedStudent = studentRepository.findByStudentId("240103999").orElseThrow();
         assertThat(savedStudent.getName()).isEqualTo("Aruzhan Serikova");
+        assertThat(savedStudent.getEmail()).isEqualTo("240103999@sdu.edu.kz");
         assertThat(savedStudent.getMajor().getCode()).isEqualTo("IS");
         assertThat(savedStudent.getCareerGoal()).isEqualTo("Backend Engineer");
         studentRepository.delete(savedStudent);
-        studentAccountRepository.findByEmailIgnoreCase(EMAIL).ifPresent(studentAccountRepository::delete);
+        studentAccountRepository.findByStudentId("240103999").ifPresent(studentAccountRepository::delete);
     }
 }

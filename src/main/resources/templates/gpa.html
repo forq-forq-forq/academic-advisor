@@ -95,7 +95,9 @@
                             <span id="semester-gpa-value" class="kpi-value tabular-nums" th:text="${simulation.formattedSemesterGpa}">3.33</span>
                             <span class="kpi-meta tabular-nums" th:text="${simulation.simulatedCredits + ' simulated ECTS'}">20 simulated ECTS</span>
                         </div>
-                        <div class="kpi-card highlight">
+                        <div id="projected-gpa-card"
+                             class="kpi-card highlight"
+                             th:classappend="${simulation.gpaDelta > 0 ? 'gpa-trend-up' : (simulation.gpaDelta < 0 ? 'gpa-trend-down' : 'gpa-trend-same')}">
                             <span class="kpi-label">Projected Cumulative GPA</span>
                             <div class="kpi-projected-row">
                                 <span id="projected-gpa-value" class="kpi-value tabular-nums" th:text="${simulation.formattedProjectedGpa}">3.65</span>
@@ -116,9 +118,8 @@
                 <div class="courses-panel-header">
                     <div>
                         <h3>Simulated Course Load</h3>
-                        <span class="gpa-sub-hint">Course risk tiers and estimated weekly study hours help protect your scholarship &amp; standing.</span>
+                        <span class="gpa-sub-hint">Course risk tiers and estimated weekly study hours update automatically as you adjust expected grades.</span>
                     </div>
-                    <button type="button" id="btn-run-simulation" class="btn btn-brand btn-sm" onclick="runGpaSimulation()">Recalculate GPA</button>
                 </div>
 
                 <div th:if="${#lists.isEmpty(simulation.items)}" class="gpa-empty-state">
@@ -206,7 +207,7 @@
                         <span id="target-required-badge"
                               class="target-req-badge tabular-nums"
                               th:classappend="${initialTargetPlan.achievableThisSemester ? 'req-ok' : 'req-stretch'}"
-                              th:text="${'Req. Sem GPA: ' + #numbers.formatDecimal(initialTargetPlan.requiredSemesterGpa, 1, 2) + ' (' + initialTargetPlan.minimumUniformGrade + ')'}">Req. Sem GPA: 3.33</span>
+                              th:text="${initialTargetPlan.achievableThisSemester ? ('Req. Sem GPA: ' + #numbers.formatDecimal(initialTargetPlan.requiredSemesterGpa, 1, 2) + ' (' + initialTargetPlan.minimumUniformGrade + ')') : ('Not reachable in 1 term · ' + initialTargetPlan.minimumUniformGrade)}">Req. Sem GPA: 3.33</span>
                     </div>
                     <div id="target-course-chips" class="target-course-grid" th:if="${!#lists.isEmpty(initialTargetPlan.coursePlan)}">
                         <div class="target-course-pill" th:each="cp : ${initialTargetPlan.coursePlan}">

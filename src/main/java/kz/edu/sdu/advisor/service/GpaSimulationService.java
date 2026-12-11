@@ -391,6 +391,8 @@ public class GpaSimulationService {
                 .toList();
 
         String summary;
+        double displayRequiredSemesterGpa = Math.min(4.00, requiredSemesterGpa);
+        String badgeLabel = achievable ? minUniform : "Multi-term";
         if (requiredSemesterGpa <= 0.0) {
             summary = String.format(Locale.US,
                     "Your current standing already meets %.2f. Passing grades keep you on target.", targetGpa);
@@ -402,20 +404,27 @@ public class GpaSimulationService {
             int degreeTotal = student.getMajor() != null && student.getMajor().getTotalCredits() != null
                     ? student.getMajor().getTotalCredits() : 240;
             int remainingAll = Math.max(simulatedCredits, degreeTotal - baseline.gradedCredits());
+            double maxThisTerm = baseline.qualityPoints().add(BigDecimal.valueOf(4L * simulatedCredits))
+                    .divide(BigDecimal.valueOf(baseline.gradedCredits() + simulatedCredits), 2, RoundingMode.HALF_UP)
+                    .doubleValue();
             BigDecimal multiNeeded = BigDecimal.valueOf(targetGpa)
                     .multiply(BigDecimal.valueOf(baseline.gradedCredits() + remainingAll))
                     .subtract(baseline.qualityPoints());
             double multiSemGpa = Math.max(0.0, multiNeeded
                     .divide(BigDecimal.valueOf(remainingAll), 2, RoundingMode.CEILING).doubleValue());
-            summary = String.format(Locale.US,
-                    "Requires %.2f this semester (> 4.00 max in one term). Scoring 4.00 (all A's) moves you toward %.2f; sustain %.2f across your remaining %d ECTS to hit %.2f.",
-                    requiredSemesterGpa,
-                    baseline.qualityPoints().add(BigDecimal.valueOf(4L * simulatedCredits))
-                            .divide(BigDecimal.valueOf(baseline.gradedCredits() + simulatedCredits), 2, RoundingMode.HALF_UP)
-                            .doubleValue(),
-                    Math.min(4.0, multiSemGpa),
-                    remainingAll,
-                    targetGpa);
+            badgeLabel = String.format(Locale.US, "Max 4.00 → %.2f", maxThisTerm);
+            if (multiSemGpa <= 4.00) {
+                summary = String.format(Locale.US,
+                        "Cannot reach %.2f in one semester — even all A's (4.00) brings your cumulative GPA to %.2f. Sustain at least %.2f across your remaining %d ECTS to hit %.2f.",
+                        targetGpa, maxThisTerm, multiSemGpa, remainingAll, targetGpa);
+            } else {
+                double maxDegreeGpa = baseline.qualityPoints().add(BigDecimal.valueOf(4L * remainingAll))
+                        .divide(BigDecimal.valueOf(baseline.gradedCredits() + remainingAll), 2, RoundingMode.HALF_UP)
+                        .doubleValue();
+                summary = String.format(Locale.US,
+                        "Cannot reach %.2f even with all A's across your remaining %d ECTS (max achievable this term: %.2f, by graduation: %.2f).",
+                        targetGpa, remainingAll, maxThisTerm, maxDegreeGpa);
+            }
         }
 
         return new TargetGpaPlanDto(
@@ -423,9 +432,9 @@ public class GpaSimulationService {
                 baseline.currentGpa(),
                 baseline.gradedCredits(),
                 simulatedCredits,
-                requiredSemesterGpa,
+                displayRequiredSemesterGpa,
                 achievable,
-                achievable ? minUniform : "4.00+ (Multi-term)",
+                badgeLabel,
                 summary,
                 coursePlan
         );

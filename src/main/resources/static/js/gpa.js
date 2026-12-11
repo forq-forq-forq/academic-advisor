@@ -73,6 +73,19 @@ function renderGpaSimulation(result) {
     if (deltaEl) deltaEl.textContent = result.formattedGpaDelta || '0.00';
     if (standingEl) standingEl.textContent = result.projectedStandingLabel || '';
 
+    const projectedCard = document.getElementById('projected-gpa-card');
+    if (projectedCard) {
+        const deltaNum = Number(result.gpaDelta || 0);
+        projectedCard.classList.remove('gpa-trend-up', 'gpa-trend-down', 'gpa-trend-same');
+        if (deltaNum > 0.0001) {
+            projectedCard.classList.add('gpa-trend-up');
+        } else if (deltaNum < -0.0001) {
+            projectedCard.classList.add('gpa-trend-down');
+        } else {
+            projectedCard.classList.add('gpa-trend-same');
+        }
+    }
+
     const probationBox = document.getElementById('gpa-probation-warning');
     const probationMsg = document.getElementById('gpa-probation-msg');
     if (probationBox) {
@@ -156,8 +169,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
             summaryEl.textContent = data.summaryMessage || '';
-            reqBadge.textContent = 'Req. Sem GPA: ' + Number(data.requiredSemesterGpa || 0).toFixed(2)
-                + ' (' + (data.minimumUniformGrade || 'N/A') + ')';
+            if (data.achievableThisSemester) {
+                reqBadge.textContent = 'Req. Sem GPA: ' + Number(data.requiredSemesterGpa || 0).toFixed(2)
+                    + ' (' + (data.minimumUniformGrade || 'N/A') + ')';
+            } else {
+                reqBadge.textContent = 'Not reachable in 1 term · ' + (data.minimumUniformGrade || 'Multi-term');
+            }
             reqBadge.className = 'target-req-badge tabular-nums '
                 + (data.achievableThisSemester ? 'req-ok' : 'req-stretch');
 

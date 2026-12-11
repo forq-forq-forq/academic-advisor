@@ -356,6 +356,13 @@
     border-radius: 9999px;
 }
 
+.legend-dash {
+    width: 14px;
+    height: 0;
+    border-top: 2px dashed currentColor;
+    display: inline-block;
+}
+
 /* Degree Progress Ring */
 .progress-card {
     display: flex;
@@ -463,6 +470,9 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+    max-height: 380px;
+    overflow-y: auto;
+    padding-right: 0.25rem;
 }
 
 .enrolled-item {
@@ -536,7 +546,10 @@
 
 /* Completed Table */
 .completed-table-wrapper {
+    max-height: 380px;
+    overflow-y: auto;
     overflow-x: auto;
+    border-radius: 8px;
 }
 
 .completed-table {
@@ -552,6 +565,9 @@
 }
 
 .completed-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
     background: var(--bg-subtle);
     color: var(--text-secondary);
     font-weight: 700;
@@ -562,4 +578,138 @@
 
 .completed-table tbody tr:hover {
     background: var(--bg-subtle);
+}
+
+.enrolled-course-code-row {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.dash-badge-retake {
+    background: var(--warning-soft);
+    color: var(--warning);
+    border: 1px solid var(--warning-border);
+    font-size: 0.66rem;
+    font-weight: 700;
+    padding: 0.08rem 0.38rem;
+    border-radius: 5px;
+}
+
+.btn-success-soft {
+    background: var(--success-soft);
+    color: var(--success);
+    border: 1px solid var(--success-border);
+}
+
+.btn-success-soft:hover:not(:disabled) {
+    background: var(--success);
+    color: #FFFFFF;
+}
+
+.dash-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    z-index: 1200;
+}
+
+.dash-modal-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    max-width: 460px;
+    width: 100%;
+    max-height: 88vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: var(--shadow-lg);
+}
+
+.dash-modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 1rem 1.2rem 0.8rem;
+    border-bottom: 1px solid var(--border-hairline);
+}
+
+.dash-modal-eyebrow {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    display: block;
+}
+
+.dash-modal-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.dash-modal-body {
+    padding: 0.95rem 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+    overflow-y: auto;
+}
+
+.dash-form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.dash-select {
+    padding: 0.45rem 0.65rem;
+    font-size: 0.84rem;
+}
+
+.dash-complete-sem-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.dash-complete-sem-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.48rem 0.65rem;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    border-radius: 8px;
+}
+
+.dash-complete-sem-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.dash-complete-sem-grade {
+    width: 112px;
+    flex-shrink: 0;
+}
+
+.dash-modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.45rem;
+    padding: 0.8rem 1.2rem;
+    background: var(--bg-subtle);
+    border-top: 1px solid var(--border-hairline);
 }

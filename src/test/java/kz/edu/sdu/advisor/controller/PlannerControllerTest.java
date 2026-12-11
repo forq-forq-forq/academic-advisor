@@ -185,17 +185,16 @@ class PlannerControllerTest {
     }
 
     @Test
-    @DisplayName("US-13 QA-1 & QA-2: GET /planner renders copy button and handles empty vs populated cart state")
-    void getPlanner_shouldRenderCopyCodesButton() throws Exception {
+    @DisplayName("US-13 QA-1 & QA-2: GET /planner renders enroll and export PDF buttons and omits Copy Codes")
+    void getPlanner_shouldRenderCartActionsWithoutCopyCodes() throws Exception {
         MockHttpSession session = new MockHttpSession();
         session.setAttribute("authenticatedStudentId", VALID_STUDENT_ID);
 
-        // Initially empty -> button is rendered and disabled
         mockMvc.perform(get("/planner").session(session))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("id=\"btn-copy-codes\"")))
-                .andExpect(content().string(containsString("Copy Codes")))
-                .andExpect(content().string(containsString("disabled")));
+                .andExpect(content().string(containsString("id=\"btn-enroll-cart\"")))
+                .andExpect(content().string(containsString("id=\"btn-export-pdf\"")))
+                .andExpect(content().string(not(containsString("id=\"btn-copy-codes\""))));
     }
 
     @Test
@@ -606,5 +605,58 @@ class PlannerControllerTest {
                 .andExpect(jsonPath("$[*].code", not(hasItem("INF106"))))
                 .andExpect(jsonPath("$[*].code", not(hasItem("INF202"))))
                 .andExpect(jsonPath("$[*].completed", everyItem(is(false))));
+    }
+
+    @Test
+    @DisplayName("Enrolled Pass, Complete Semester & Completed Course Retake endpoints work end-to-end")
+    void enrolledPassAndRetake_shouldUpdatePlannerAndCompletedState() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("authenticatedStudentId", VALID_STUDENT_ID);
+
+        mockMvc.perform(get("/planner").session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Retake")))
+                .andExpect(content().string(containsString("Complete Semester")))
+                .andExpect(content().string(not(containsString("class=\"btn-explain\""))));
+
+        mockMvc.perform(post("/planner/enrolled/pass")
+                        .session(session)
+                        .param("courseId", testCourse.getId().toString())
+                        .param("letterGrade", "A")
+                        .param("semesterTaken", "Fall 2026"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enrolledCourses[*].code", not(hasItem("CSS215"))))
+                .andExpect(jsonPath("$.completedCourseCodes", hasItem("CSS215")));
+
+        mockMvc.perform(post("/planner/enrolled/complete-semester")
+                        .session(session)
+                        .param("semesterTaken", "Fall 2026"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enrolledCourses", hasSize(0)))
+                .andExpect(jsonPath("$.enrolledCredits", is(0)));
+    }
+
+    @Test
+    @DisplayName("POST /planner/roadmap/reset restores moved and removed courses across all 8 semesters")
+    void resetRoadmap_restoresDefaultEightSemesterCurriculum() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("authenticatedStudentId", VALID_STUDENT_ID);
+        Course css217 = courseRepository.findByCode("CSS217").orElseThrow();
+
+        mockMvc.perform(get("/planner").session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("id=\"btn-reset-roadmap\"")))
+                .andExpect(content().string(not(containsString("Press <kbd"))));
+
+        mockMvc.perform(post("/planner/roadmap/remove")
+                        .session(session)
+                        .param("courseId", css217.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.semesters[3].courses[?(@.code=='CSS217')]", empty()));
+
+        mockMvc.perform(post("/planner/roadmap/reset").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.semesters[3].courses[?(@.code=='CSS217')]", hasSize(1)))
+                .andExpect(jsonPath("$.activePacingStrategy", is("BALANCED")));
     }
 }

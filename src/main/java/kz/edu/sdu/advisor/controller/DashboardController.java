@@ -1,12 +1,15 @@
 package kz.edu.sdu.advisor.controller;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpSession;
 import kz.edu.sdu.advisor.model.Student;
 import kz.edu.sdu.advisor.model.dto.AcademicStandingDto;
+import kz.edu.sdu.advisor.model.dto.ChatTurnDto;
 import kz.edu.sdu.advisor.model.dto.CompletedCourseDto;
 import kz.edu.sdu.advisor.model.dto.CourseRecommendationDto;
+import kz.edu.sdu.advisor.model.dto.EnrolledCourseDto;
 import kz.edu.sdu.advisor.model.dto.SemesterGpaPointDto;
 import kz.edu.sdu.advisor.repository.CourseCompletionRepository;
 import kz.edu.sdu.advisor.service.AcademicContextService;
@@ -19,6 +22,8 @@ import kz.edu.sdu.advisor.service.RegistrationAlertService;
 import kz.edu.sdu.advisor.service.SemesterPlanService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -27,9 +32,14 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Serves the student dashboard and handles chat message processing.
@@ -63,8 +73,16 @@ public class DashboardController {
 
         var completedCourses = courseCompletionRepository.findForStudent(student.getId())
                 .stream().map(CompletedCourseDto::of).toList();
+        var completedCodes = completedCourses.stream()
+                .map(CompletedCourseDto::code)
+                .collect(java.util.stream.Collectors.toSet());
         AcademicStandingDto academicStanding = AcademicStandingDto.of(student,
                 cumulativeGpaService.calculate(completedCourses));
+        List<EnrolledCourseDto> enrolledCourses = academicStanding.enrolledCourses().stream()
+                .map(e -> new EnrolledCourseDto(
+                        e.id(), e.code(), e.name(), e.credits(), e.formattedCredits(),
+                        completedCodes.contains(e.code())))
+                .toList();
         List<SemesterGpaPointDto> gpaTrend = cumulativeGpaService.calculateSemesterTrend(completedCourses);
         String gpaTrendJson = "[]";
         try {
@@ -73,7 +91,7 @@ public class DashboardController {
 
         model.addAttribute("student", student);
         model.addAttribute("standing", academicStanding);
-        model.addAttribute("enrolledCourses", academicStanding.enrolledCourses());
+        model.addAttribute("enrolledCourses", enrolledCourses);
         model.addAttribute("completedCourses", completedCourses);
         model.addAttribute("gpaTrend", gpaTrend);
         model.addAttribute("gpaTrendJson", gpaTrendJson);
@@ -97,6 +115,7 @@ public class DashboardController {
             @RequestParam("message") String message,
             @RequestParam(value = "page", required = false) String page,
             @RequestParam(value = "context", required = false) String runtimeContext,
+            @RequestParam(value = "history", required = false) String historyJson,
             HttpSession session) {
 
         Student student = authSessionHelper.resolveAuthenticatedStudent(session).orElse(null);
@@ -115,11 +134,19 @@ public class DashboardController {
         List<CourseRecommendationDto> recommendations = includePlan
                 ? semesterPlanService.buildRecommendedPlan(student, trimmed)
                 : List.of();
+        List<ChatTurnDto> history = parseHistory(historyJson);
 
         try {
-            String contextualPrompt = academicContextService.buildContextualPrompt(
-                    student, trimmed, page, runtimeContext, recommendations);
-            String reply = aiService.sendPrompt(contextualPrompt);
+            String reply;
+            if (history.isEmpty()) {
+                String contextualPrompt = academicContextService.buildContextualPrompt(
+                        student, trimmed, page, runtimeContext, recommendations);
+                reply = aiService.sendPrompt(contextualPrompt);
+            } else {
+                String systemContext = academicContextService.buildSystemContext(
+                        student, page, runtimeContext, recommendations);
+                reply = aiService.sendConversation(systemContext, history, trimmed);
+            }
             if (reply == null || reply.isBlank()) {
                 reply = semesterPlanService.buildSmartFallbackReply(student, trimmed, page, recommendations);
             }
@@ -134,6 +161,114 @@ public class DashboardController {
                     "reply", fallbackReply,
                     "recommendations", recommendations
             ));
+        }
+    }
+
+    @PostMapping(value = "/dashboard/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter chatStream(
+            @RequestParam("message") String message,
+            @RequestParam(value = "page", required = false) String page,
+            @RequestParam(value = "context", required = false) String runtimeContext,
+            @RequestParam(value = "history", required = false) String historyJson,
+            HttpSession session) {
+
+        Student student = authSessionHelper.resolveAuthenticatedStudent(session).orElse(null);
+        if (student == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Session expired. Please log in again.");
+        }
+
+        String trimmed = message == null ? "" : message.trim();
+        if (trimmed.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Message cannot be empty.");
+        }
+
+        boolean includePlan = semesterPlanService.shouldIncludeRecommendations(trimmed);
+        List<CourseRecommendationDto> recommendations = includePlan
+                ? semesterPlanService.buildRecommendedPlan(student, trimmed)
+                : List.of();
+        List<ChatTurnDto> history = parseHistory(historyJson);
+        String systemContext = academicContextService.buildSystemContext(
+                student, page, runtimeContext, recommendations);
+        String fallbackReply = semesterPlanService.buildSmartFallbackReply(student, trimmed, page, recommendations);
+
+        SseEmitter emitter = new SseEmitter(60_000L);
+        CompletableFuture.runAsync(() -> {
+            AtomicBoolean emittedAny = new AtomicBoolean(false);
+            try {
+                aiService.streamConversation(systemContext, history, trimmed, chunk -> {
+                    if (chunk != null && !chunk.isEmpty()) {
+                        try {
+                            emitter.send(SseEmitter.event().name("chunk").data(Map.of("text", chunk)));
+                            emittedAny.set(true);
+                        } catch (IOException ioEx) {
+                            throw new RuntimeException(ioEx);
+                        }
+                    }
+                });
+                if (!emittedAny.get()) {
+                    streamTextInWords(emitter, fallbackReply);
+                }
+                emitter.send(SseEmitter.event().name("done").data(Map.of("recommendations", recommendations)));
+                emitter.complete();
+            } catch (Exception ex) {
+                if (!emittedAny.get()) {
+                    log.warn("Gemini SSE stream unavailable ({}), streaming context-aware fallback", ex.getMessage());
+                    try {
+                        streamTextInWords(emitter, fallbackReply);
+                        emitter.send(SseEmitter.event().name("done").data(Map.of("recommendations", recommendations)));
+                        emitter.complete();
+                        return;
+                    } catch (Exception fallbackEx) {
+                        emitter.completeWithError(fallbackEx);
+                        return;
+                    }
+                }
+                try {
+                    emitter.send(SseEmitter.event().name("done").data(Map.of("recommendations", recommendations)));
+                    emitter.complete();
+                } catch (Exception finishEx) {
+                    emitter.completeWithError(finishEx);
+                }
+            }
+        });
+        return emitter;
+    }
+
+    private void streamTextInWords(SseEmitter emitter, String text) throws IOException, InterruptedException {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        String[] tokens = text.split("(?<=\\s)");
+        StringBuilder batch = new StringBuilder();
+        int count = 0;
+        for (String token : tokens) {
+            batch.append(token);
+            count++;
+            if (count >= 3) {
+                emitter.send(SseEmitter.event().name("chunk").data(Map.of("text", batch.toString())));
+                batch.setLength(0);
+                count = 0;
+                Thread.sleep(16);
+            }
+        }
+        if (batch.length() > 0) {
+            emitter.send(SseEmitter.event().name("chunk").data(Map.of("text", batch.toString())));
+        }
+    }
+
+    private List<ChatTurnDto> parseHistory(String historyJson) {
+        if (historyJson == null || historyJson.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<ChatTurnDto> turns = objectMapper.readValue(historyJson, new TypeReference<>() {});
+            if (turns == null || turns.isEmpty()) {
+                return List.of();
+            }
+            int start = Math.max(0, turns.size() - 12);
+            return turns.subList(start, turns.size());
+        } catch (Exception ex) {
+            return List.of();
         }
     }
 

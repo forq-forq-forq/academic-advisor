@@ -74,6 +74,7 @@
     if (clearBtn) {
         clearBtn.addEventListener('click', () => {
             try {
+                localStorage.removeItem(storageKey);
                 sessionStorage.removeItem(storageKey);
             } catch (e) {}
             chatWindow.innerHTML = '';
@@ -191,24 +192,30 @@
         }
     });
 
-    function loadSavedMessages() {
+    function readHistoryItems() {
         try {
-            const raw = sessionStorage.getItem(storageKey);
-            if (!raw) return;
+            const raw = localStorage.getItem(storageKey) || sessionStorage.getItem(storageKey);
+            if (!raw) return [];
             const items = JSON.parse(raw);
-            if (Array.isArray(items) && items.length > 0) {
-                if (welcomeHint && welcomeHint.parentNode) welcomeHint.remove();
-                items.forEach(item => appendBubbleDOM(item.role, item.text, item.recommendations));
-            }
-        } catch (e) {}
+            return Array.isArray(items) ? items : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function loadSavedMessages() {
+        const items = readHistoryItems();
+        if (items.length > 0) {
+            if (welcomeHint && welcomeHint.parentNode) welcomeHint.remove();
+            items.forEach(item => appendBubbleDOM(item.role, item.text, item.recommendations));
+        }
     }
 
     function saveMessageToHistory(role, text, recommendations) {
         try {
-            const raw = sessionStorage.getItem(storageKey);
-            const items = raw ? JSON.parse(raw) : [];
+            const items = readHistoryItems();
             items.push({ role, text, recommendations: recommendations || [] });
-            sessionStorage.setItem(storageKey, JSON.stringify(items.slice(-30)));
+            localStorage.setItem(storageKey, JSON.stringify(items.slice(-30)));
         } catch (e) {}
     }
 
@@ -254,7 +261,7 @@
         }
     };
 
-    function sendMessage() {
+    async function sendMessage() {
         const text = input.value.trim();
         if (!text) {
             input.classList.add('invalid');
@@ -267,6 +274,15 @@
         validationMsg.textContent = '';
         if (welcomeHint && welcomeHint.parentNode) welcomeHint.remove();
 
+        // Capture prior turns BEFORE appending the new user turn
+        const priorTurns = readHistoryItems()
+            .slice(-12)
+            .filter(item => item && item.text)
+            .map(item => ({
+                role: item.role === 'ai' ? 'model' : 'user',
+                text: item.text
+            }));
+
         appendBubble('user', text);
         input.value = '';
         input.style.height = 'auto';
@@ -276,6 +292,9 @@
         const formData = new FormData();
         formData.append('message', text);
         formData.append('page', window.location.pathname);
+        if (priorTurns.length > 0) {
+            formData.append('history', JSON.stringify(priorTurns));
+        }
 
         if (typeof window.getPageCopilotContext === 'function') {
             try {
@@ -284,40 +303,203 @@
             } catch (e) {}
         }
 
-        fetch('/dashboard/chat', {
-            method: 'POST',
-            headers: window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {},
-            body: formData
-        })
-            .then(async res => {
-                if (res.status === 401) {
-                    window.location.href = '/login';
-                    return null;
-                }
-                return res.json();
-            })
-            .then(data => {
-                typingRow.remove();
-                if (!data) return;
-                if (data.reply) {
-                    appendBubble('ai', data.reply, data.recommendations);
-                } else {
-                    appendBubble('ai', data.error || 'Unexpected error. Please try again.');
-                }
-            })
-            .catch(() => {
-                typingRow.remove();
-                appendBubble('ai', 'Could not reach the advisor right now. Check your connection and try again.');
-            })
-            .finally(() => {
-                sendBtn.disabled = false;
-                input.focus();
+        const headers = window.advisorCsrfHeaders ? window.advisorCsrfHeaders() : {};
+        let liveRow = null;
+        let liveBubble = null;
+        let liveMd = null;
+        let accumulatedText = '';
+        let recommendations = [];
+
+        const ensureLiveBubble = () => {
+            if (liveRow) return;
+            typingRow.remove();
+            liveRow = document.createElement('div');
+            liveRow.className = 'msg-row ai';
+
+            const av = document.createElement('div');
+            av.className = 'avatar ai-av';
+            av.textContent = 'AI';
+
+            liveBubble = document.createElement('div');
+            liveBubble.className = 'bubble';
+
+            liveMd = document.createElement('div');
+            liveMd.className = 'md-body';
+            liveBubble.appendChild(liveMd);
+
+            liveRow.appendChild(av);
+            liveRow.appendChild(liveBubble);
+            chatWindow.appendChild(liveRow);
+        };
+
+        const isNearBottom = () => (chatWindow.scrollHeight - chatWindow.scrollTop - chatWindow.clientHeight) < 80;
+
+        try {
+            const res = await fetch('/dashboard/chat/stream', {
+                method: 'POST',
+                headers,
+                body: formData
             });
+
+            if (res.status === 401) {
+                window.location.href = '/login';
+                return;
+            }
+
+            const contentType = (res.headers.get('content-type') || '').toLowerCase();
+            if (!res.ok || !res.body || !contentType.includes('text/event-stream')) {
+                throw new Error('SSE unavailable');
+            }
+
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder('utf-8');
+            let buffer = '';
+
+            const processEventBlock = (block) => {
+                if (!block.trim()) return;
+                let eventName = 'message';
+                const dataLines = [];
+                block.split(/\r?\n/).forEach(line => {
+                    if (line.startsWith('event:')) {
+                        eventName = line.slice(6).trim();
+                    } else if (line.startsWith('data:')) {
+                        dataLines.push(line.slice(5).trim());
+                    }
+                });
+                const payloadRaw = dataLines.join('\n');
+                if (!payloadRaw) return;
+                let payload;
+                try {
+                    payload = JSON.parse(payloadRaw);
+                } catch (e) {
+                    return;
+                }
+
+                if (eventName === 'chunk' && payload.text) {
+                    const shouldScroll = isNearBottom();
+                    ensureLiveBubble();
+                    accumulatedText += payload.text;
+                    liveMd.innerHTML = renderMarkdownSafe(accumulatedText) + '<span class="streaming-cursor" aria-hidden="true"></span>';
+                    if (shouldScroll) {
+                        chatWindow.scrollTop = chatWindow.scrollHeight;
+                    }
+                } else if (eventName === 'done') {
+                    if (Array.isArray(payload.recommendations)) {
+                        recommendations = payload.recommendations;
+                    }
+                }
+            };
+
+            while (true) {
+                const { value, done } = await reader.read();
+                if (value) {
+                    buffer += decoder.decode(value, { stream: true });
+                    const parts = buffer.split(/\r?\n\r?\n/);
+                    buffer = parts.pop() || '';
+                    parts.forEach(processEventBlock);
+                }
+                if (done) {
+                    buffer += decoder.decode();
+                    if (buffer.trim()) {
+                        processEventBlock(buffer);
+                    }
+                    break;
+                }
+            }
+
+            if (!accumulatedText) {
+                typingRow.remove();
+                appendBubble('ai', 'Could not generate a response. Please try again.', recommendations);
+            } else {
+                ensureLiveBubble();
+                liveMd.innerHTML = renderMarkdownSafe(accumulatedText);
+                renderRecommendationsIntoBubble(liveBubble, recommendations);
+                saveMessageToHistory('ai', accumulatedText, recommendations);
+                chatWindow.scrollTop = chatWindow.scrollHeight;
+            }
+        } catch (streamErr) {
+            if (liveRow && accumulatedText) {
+                liveMd.innerHTML = renderMarkdownSafe(accumulatedText);
+                saveMessageToHistory('ai', accumulatedText, recommendations);
+            } else {
+                try {
+                    const fallbackRes = await fetch('/dashboard/chat', {
+                        method: 'POST',
+                        headers,
+                        body: formData
+                    });
+                    if (fallbackRes.status === 401) {
+                        window.location.href = '/login';
+                        return;
+                    }
+                    const data = await fallbackRes.json();
+                    typingRow.remove();
+                    if (data && data.reply) {
+                        appendBubble('ai', data.reply, data.recommendations);
+                    } else {
+                        appendBubble('ai', (data && data.error) || 'Unexpected error. Please try again.');
+                    }
+                } catch (e) {
+                    typingRow.remove();
+                    appendBubble('ai', 'Could not reach the advisor right now. Check your connection and try again.');
+                }
+            }
+        } finally {
+            sendBtn.disabled = false;
+            input.focus();
+        }
     }
 
     function appendBubble(role, text, recommendations) {
         saveMessageToHistory(role, text, recommendations);
         return appendBubbleDOM(role, text, recommendations);
+    }
+
+    function renderRecommendationsIntoBubble(bubble, recommendations) {
+        if (!bubble || !Array.isArray(recommendations) || recommendations.length === 0) {
+            return;
+        }
+        const recList = document.createElement('div');
+        recList.className = 'copilot-rec-list';
+        recommendations.forEach(rec => {
+            const card = document.createElement('div');
+            card.className = 'copilot-rec-card';
+
+            const header = document.createElement('div');
+            header.className = 'copilot-rec-header';
+
+            const title = document.createElement('span');
+            title.className = 'copilot-rec-title';
+            title.textContent = rec.code + ' — ' + rec.name;
+
+            const meta = document.createElement('span');
+            meta.className = 'copilot-rec-meta';
+            meta.textContent = rec.credits + ' ECTS · ' + (rec.courseType || 'COURSE');
+
+            header.appendChild(title);
+            header.appendChild(meta);
+
+            const reason = document.createElement('div');
+            reason.className = 'copilot-rec-reason';
+            reason.textContent = 'Why this course: ' + (rec.reason || 'Recommended for your degree plan.');
+
+            const addBtn = document.createElement('button');
+            addBtn.type = 'button';
+            addBtn.className = 'copilot-rec-add-btn';
+            if (rec.inCart) {
+                addBtn.disabled = true;
+                addBtn.textContent = 'In Cart ✓';
+            } else {
+                addBtn.textContent = '+ Add to Cart';
+                addBtn.addEventListener('click', () => addRecommendedCourseToCart(rec.courseId, addBtn));
+            }
+
+            card.appendChild(header);
+            card.appendChild(reason);
+            card.appendChild(addBtn);
+            recList.appendChild(card);
+        });
+        bubble.appendChild(recList);
     }
 
     function appendBubbleDOM(role, text, recommendations) {
@@ -336,52 +518,9 @@
             md.className = 'md-body';
             md.innerHTML = renderMarkdownSafe(text);
             bubble.appendChild(md);
+            renderRecommendationsIntoBubble(bubble, recommendations);
         } else {
             bubble.textContent = text;
-        }
-
-        if (role === 'ai' && Array.isArray(recommendations) && recommendations.length > 0) {
-            const recList = document.createElement('div');
-            recList.className = 'copilot-rec-list';
-            recommendations.forEach(rec => {
-                const card = document.createElement('div');
-                card.className = 'copilot-rec-card';
-
-                const header = document.createElement('div');
-                header.className = 'copilot-rec-header';
-
-                const title = document.createElement('span');
-                title.className = 'copilot-rec-title';
-                title.textContent = rec.code + ' — ' + rec.name;
-
-                const meta = document.createElement('span');
-                meta.className = 'copilot-rec-meta';
-                meta.textContent = rec.credits + ' ECTS · ' + (rec.courseType || 'COURSE');
-
-                header.appendChild(title);
-                header.appendChild(meta);
-
-                const reason = document.createElement('div');
-                reason.className = 'copilot-rec-reason';
-                reason.textContent = 'Why this course: ' + (rec.reason || 'Recommended for your degree plan.');
-
-                const addBtn = document.createElement('button');
-                addBtn.type = 'button';
-                addBtn.className = 'copilot-rec-add-btn';
-                if (rec.inCart) {
-                    addBtn.disabled = true;
-                    addBtn.textContent = 'In Cart ✓';
-                } else {
-                    addBtn.textContent = '+ Add to Cart';
-                    addBtn.addEventListener('click', () => addRecommendedCourseToCart(rec.courseId, addBtn));
-                }
-
-                card.appendChild(header);
-                card.appendChild(reason);
-                card.appendChild(addBtn);
-                recList.appendChild(card);
-            });
-            bubble.appendChild(recList);
         }
 
         if (role === 'user') {
@@ -503,12 +642,16 @@
                     syllabusResultArea.innerHTML = `<div class="syllabus-result-card">${window.escapeHtml(data.error || 'Analysis failed.')}</div>`;
                 } else {
                     const stackHtml = (data.techStack || []).map(s => `<span class="skill-chip">${window.escapeHtml(s)}</span>`).join('');
+                    const savedBadge = data.matchedCourseCode
+                        ? `<span class="syllabus-saved-pill">Saved to ${window.escapeHtml(data.matchedCourseCode)} Details ✓</span>`
+                        : '';
                     syllabusResultArea.innerHTML = `
                         <div class="syllabus-result-card">
                             <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;">
                                 <strong>${window.escapeHtml(data.courseTitle)}</strong>
                                 <span class="copilot-engine-tag">${window.escapeHtml(data.engineUsed)}</span>
                             </div>
+                            ${savedBadge}
                             <div class="tool-metrics-row">
                                 <div class="tool-metric-pill"><strong>~${data.estimatedWeeklyHours}h</strong><span>Weekly Load</span></div>
                                 <div class="tool-metric-pill"><strong>${data.estimatedDifficulty}/5</strong><span>Difficulty</span></div>

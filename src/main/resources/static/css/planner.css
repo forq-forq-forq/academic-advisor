@@ -447,6 +447,12 @@
     gap: 0.7rem;
 }
 
+#planner-enrolled-list {
+    max-height: 320px;
+    overflow-y: auto;
+    padding-right: 0.25rem;
+}
+
 .planner-enrolled-header {
     display: flex;
     align-items: center;
@@ -515,6 +521,58 @@
     font-weight: 700;
     padding: 0.1rem 0.42rem;
     border-radius: 5px;
+}
+
+.badge-retake {
+    background: var(--warning-soft);
+    color: var(--warning);
+    border: 1px solid var(--warning-border);
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.1rem 0.42rem;
+    border-radius: 5px;
+}
+
+.enrolled-actions-group {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-shrink: 0;
+}
+
+.btn-pass-enrolled {
+    background: var(--success-soft);
+    color: var(--success);
+    border: 1px solid var(--success-border);
+    padding: 0.24rem 0.55rem;
+    border-radius: 6px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.btn-pass-enrolled:hover {
+    background: var(--success);
+    color: #FFFFFF;
+}
+
+.btn-complete-semester {
+    background: var(--success-soft);
+    color: var(--success);
+    border: 1px solid var(--success-border);
+    padding: 0.24rem 0.6rem;
+    border-radius: 6px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.btn-complete-semester:hover {
+    background: var(--success);
+    color: #FFFFFF;
 }
 
 .draft-presets, .draft-item-actions {
@@ -797,6 +855,17 @@
 
 .btn-add:hover {
     background: var(--brand-hover);
+}
+
+.btn-add.btn-retake {
+    background: var(--warning-soft);
+    color: var(--warning);
+    border: 1px solid var(--warning-border);
+}
+
+.btn-add.btn-retake:hover {
+    background: var(--warning);
+    color: #FFFFFF;
 }
 
 .badge-in-cart {
@@ -1434,4 +1503,70 @@
     flex-direction: column;
     gap: 0.4rem;
     font-size: 0.8rem;
+}
+
+.pass-modal-card {
+    max-width: 480px;
+}
+
+.pass-form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.complete-sem-courses-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-height: 280px;
+    overflow-y: auto;
+}
+
+.complete-sem-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.5rem 0.65rem;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    border-radius: 8px;
+}
+
+.complete-sem-row-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.complete-sem-row-grade {
+    width: 118px;
+    flex-shrink: 0;
+}
+
+.detail-syllabus-card {
+    background: var(--ai-soft);
+    border: 1px solid var(--ai-border);
+    border-radius: 10px;
+    padding: 0.75rem 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.detail-syllabus-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+    font-size: 0.78rem;
+    color: var(--text-primary);
+}
+
+.detail-syllabus-file {
+    margin-left: auto;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
 }

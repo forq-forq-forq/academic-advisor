@@ -14,6 +14,23 @@ public record SyllabusAnalysisDto(
         List<String> techStack,
         String workloadSummary,
         String careerFitSummary,
-        String engineUsed
+        String engineUsed,
+        Long matchedCourseId,
+        String matchedCourseCode
 ) {
+    public SyllabusAnalysisDto(
+            String fileName,
+            String courseTitle,
+            int estimatedWeeklyHours,
+            int estimatedDifficulty,
+            int careerRelevanceScore,
+            List<String> techStack,
+            String workloadSummary,
+            String careerFitSummary,
+            String engineUsed
+    ) {
+        this(fileName, courseTitle, estimatedWeeklyHours, estimatedDifficulty,
+                careerRelevanceScore, techStack, workloadSummary, careerFitSummary,
+                engineUsed, null, null);
+    }
 }
