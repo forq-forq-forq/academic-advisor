@@ -1,93 +1,82 @@
-# AI-Powered Academic Advisor
+# Academic Advisor
 
-An intelligent academic planning and course recommendation system for SDU University students. Students authenticate with their university ID and interact with an AI-powered advisor that helps with course selection, prerequisite verification, and academic planning.
+Academic planning and course recommendation web application for SDU University students. Students manage their 8-semester roadmap, validate prerequisites and credit limits, simulate GPA outcomes, export study plans to PDF, and consult an AI advisor grounded in their academic record.
 
-Built with Spring Boot, Thymeleaf, PostgreSQL, and Google Gemini AI.
+## Architecture
 
----
+```mermaid
+flowchart LR
+    U[Browser / Thymeleaf] --> SEC[Spring Security\nRBAC & CSRF]
+    SEC --> WEB[Controllers & Services\n10 controllers / 16 services]
+    WEB --> JPA[Spring Data JPA\n14 entities / Flyway]
+    JPA --> DB[(PostgreSQL 16\nor SQLite local)]
+    WEB --> PDF[Apache PDFBox\nPDF Export]
+    WEB --> AI[Google Gemini API\nRestClient]
+```
 
 ## Tech Stack
 
-| | Technology |
-|---|---|
-| **Backend** | Java 17, Spring Boot 3.x, Spring Data JPA |
-| **Frontend** | Thymeleaf, HTML5, CSS3 |
-| **Database** | SQLite (default/test), PostgreSQL 16 (Docker profile) |
-| **Security** | MVP session-based auth via HttpSession (Student ID) |
-| **AI** | Google Gemini API |
-| **Infrastructure** | Docker, Docker Compose, GitHub Actions CI |
-| **Build** | Maven Wrapper |
+| Layer | Technologies |
+| :--- | :--- |
+| **Backend** | Java 17, Spring Boot 3.4.7, Spring MVC, Spring Data JPA, Spring Validation, Lombok |
+| **Security** | Spring Security (BCrypt, RBAC for `/advisor/**`, CSRF protection, session auth, password reset tokens) |
+| **Frontend** | Thymeleaf, HTML5, CSS3, local Tailwind utility layer, vanilla JS |
+| **Database** | PostgreSQL 16 (Docker profile, Flyway migrations), SQLite 3.45 (local dev), H2 (test) |
+| **PDF & AI** | Apache PDFBox 3.0.3, Google Gemini API (`gemini-2.5-flash-lite`) |
+| **Testing** | JUnit 5, Spring Boot Test, Spring Security Test (38 test classes, 197 tests) |
+| **Infrastructure** | Multi-stage Dockerfile (`temurin:17-jdk` → `17-jre-alpine`), Docker Compose, GitHub Actions CI |
 
----
+## Key Features
 
-## Prerequisites
-
-- [Docker](https://docs.docker.com/get-docker/) and Docker Compose (included with Docker Desktop)
-- A [Google Gemini API key](https://aistudio.google.com/app/apikey)
-- Git
-
-> **Without Docker:** Java 17+ (default profile uses local SQLite file `advisor.db`).
-
----
+- **Course Planner & Prerequisite Validation:** Semester cart with credit limit warnings, multi-facet catalog filtering (category, season, difficulty), and transitive prerequisite checks.
+- **8-Semester Roadmap & Drafts:** Drag-and-drop multi-year roadmap, pacing strategies (`Balanced` / `Fast-track`), season-availability conflict detection, and multiple named plan drafts.
+- **GPA Simulator & Academic Standing:** Credit-weighted cumulative GPA calculation, projected GPA simulation, and scholarship / academic probation risk warnings.
+- **PDF Export:** Downloadable PDF generation for the semester cart and 4-year roadmap.
+- **AI Advisor Copilot:** Floating chat widget backed by Google Gemini with automatic injection of the student's major, GPA, completed courses, and eligible curriculum.
+- **Authentication & RBAC:** Student ID / email login, BCrypt password hashing, self-service password reset with 30-minute single-use tokens, and role guards (`STUDENT`, `ADVISOR`, `ADMIN`).
 
 ## Quick Start
 
-### 1. Clone the repository
+### Prerequisites
+
+- Docker and Docker Compose (recommended), or Java 17+ for local SQLite mode
+- Google Gemini API key (optional; required only for AI advisor features)
+
+### 1. Clone and configure
 
 ```bash
-git clone git@github.com:forq-forq-forq/academic-advisor.git
+git clone https://github.com/forq-forq-forq/academic-advisor.git
 cd academic-advisor
-```
-
-### 2. Configure environment variables
-
-```bash
 cp .env.example .env
 ```
 
-Open `.env` and set your Gemini API key:
+Set `GEMINI_API_KEY` in `.env` if you want to enable the AI advisor.
 
-```env
-GEMINI_API_KEY=your_actual_api_key_here
-```
-
-### 3. Start the application
-
-**With Docker (recommended):**
+### 2. Run with Docker Compose (PostgreSQL 16 + Flyway)
 
 ```bash
 docker compose up --build
 ```
 
-This starts both PostgreSQL and the application. Open [http://localhost:8080](http://localhost:8080) in your browser.
+The application starts at `http://localhost:8080`.
 
-**Without Docker (SQLite default profile):**
+### 3. Run locally without Docker (SQLite)
 
 ```bash
 # Linux / macOS / WSL
 ./mvnw spring-boot:run
 
-# Windows (PowerShell)
+# Windows
 mvnw.cmd spring-boot:run
 ```
 
-Optional PostgreSQL run (local process or container) is available via `docker` profile settings.
-
-### 4. Log in
-
-Use the pre-seeded demo account:
+### 4. Demo Account
 
 | Field | Value |
-|---|---|
+| :--- | :--- |
 | **Student ID** | `240103000` |
+| **Email** | `240103000@sdu.edu.kz` |
 | **Name** | John Doe |
-| **Email** | 240103000@sdu.edu.kz |
-| **GPA** | 3.8 |
-
-Pre-loaded courses: `CS101` (Introduction to Computer Science), `MATH101` (Calculus I).
-The demo catalog also includes a non-official CS 2024 curriculum across eight semesters for registration testing.
-
----
 
 ## Running Tests
 
@@ -95,48 +84,38 @@ The demo catalog also includes a non-official CS 2024 curriculum across eight se
 ./mvnw clean test
 ```
 
-Tests use an isolated SQLite test database under `target/` and mocked external services — no Docker or API keys required.
-
----
+Tests run against an in-memory H2 database in PostgreSQL compatibility mode with Flyway migrations enabled and mocked external AI calls — no Docker or API keys required.
 
 ## Project Structure
 
-```
-advisor/
+```text
+academic-advisor/
+├── .github/workflows/ci.yml       # Test suite (with Postgres 16) + Docker build checks
+├── Dockerfile                     # Multi-stage JDK -> JRE Alpine build
+├── docker-compose.yml             # App + PostgreSQL 16 with healthcheck
+├── docs/
+│   ├── architecture/              # Baseline architecture & system overview
+│   ├── db/schema.md               # Database schema and ER diagram
+│   └── adr/                       # Architecture Decision Records
 ├── src/main/java/kz/edu/sdu/advisor/
-│   ├── config/          # Spring configuration beans
-│   ├── controller/      # Web endpoints and view controllers
-│   ├── exception/       # Custom exception hierarchy
-│   ├── model/           # JPA entities and Gemini DTOs
-│   ├── repository/      # Spring Data JPA interfaces
-│   └── service/         # Business logic layer
+│   ├── config/                    # Spring Security & app configuration
+│   ├── controller/                # MVC & REST endpoints
+│   ├── exception/                 # Custom exception hierarchy
+│   ├── model/                     # JPA entities & DTOs
+│   ├── repository/                # Spring Data JPA repositories
+│   ├── security/                  # Session authentication filter
+│   └── service/                   # Business logic, GPA, PDF, AI services
 ├── src/main/resources/
-│   ├── templates/       # Thymeleaf HTML views
-│   └── application.properties
-├── docs/                # Project documentation
-├── Dockerfile           # Multi-stage application build
-└── docker-compose.yml   # PostgreSQL + app services
+│   ├── db/migration/              # Flyway SQL migrations
+│   └── templates/                 # Thymeleaf views
+└── src/test/java/                 # Unit, MVC, and security test suite
 ```
-
----
 
 ## Documentation
 
-| Document | Description |
-|---|---|
-| [Current Architecture Baseline](docs/architecture/current-architecture-baseline.md) | Actual implemented architecture and policy baseline |
-| [System Overview](docs/architecture/system-overview.md) | Architecture, tech stack, data model, deployment |
-| [Database Schema](docs/db/schema.md) | ER diagram and table definitions |
-| [Contributing](CONTRIBUTING.md) | Team guidelines: DoR, DoD, Git conventions |
-| [ADR Log](docs/adr/) | Architecture Decision Records |
-
----
-
-## Team Links
-
-| Resource | Link |
-|---|---|
-| 🗺️ Roadmap & Story Map (Miro) | [Open board](https://miro.com/app/dashboard/space/6CR8mnM7hM7RcI71EuYrdU) |
-| 📋 Sprint Board (GitHub Projects) | [Open board](https://github.com/users/forq-forq-forq/projects/4/views/1) |
-| 🎨 Screen Mockups (Figma / Miro) | [Open sketches](https://...) |
-| 📞 Meeting Room | [Google Meet](https://meet.google.com/...) |
+- [Documentation Index](docs/README.md)
+- [Current Architecture Baseline](docs/architecture/current-architecture-baseline.md)
+- [System Overview](docs/architecture/system-overview.md)
+- [Database Schema](docs/db/schema.md)
+- [Architecture Decision Records](docs/adr/)
+- [Contributing](CONTRIBUTING.md)
